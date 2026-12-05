@@ -668,15 +668,25 @@ with st.sidebar:
                 db.delete_target(t["id"])
                 st.rerun()
 
-    with st.expander("➕ Add Real-World URL / API"):
-        new_name = st.text_input("Service Name", placeholder="e.g., Auth API / Production Site")
-        new_url = st.text_input("Health Endpoint URL", placeholder="https://httpbin.org/status/503")
-        new_hook = st.text_input("Remediation Webhook (Optional)", placeholder="https://api.render.com/deploy/srv-...")
-        if st.button("Register Service in Supabase", use_container_width=True, type="primary"):
-            if new_name and new_url:
-                db.add_target(new_name, new_url, new_hook)
-                st.toast(f"Added {new_name}!", icon="🌐")
-                st.rerun()
+    with st.expander("🌐 Analyze Real-World App / Website URL", expanded=True):
+     new_url = st.text_input(
+         "Enter Website or App URL",
+         placeholder="https://example.com or https://httpbin.org/status/503",
+     )
+     if st.button("🔍 Analyze & Monitor URL", use_container_width=True, type="primary"):
+         raw = new_url.strip()
+         if raw:
+             clean_url = raw if raw.startswith(("http://", "https://")) else f"https://{raw}"
+             auto_name = urlparse(clean_url).netloc or clean_url
+             db.add_target(auto_name, clean_url, "")
+             with st.spinner(f"Analyzing {auto_name} (HTTP, Latency, TLS)..."):
+                 result = analyze_real_world_url(auto_name, clean_url, "")
+             if result["healthy"]:
+                 st.success(f"✅ {auto_name}: HTTP {result['status_code']} • {result['latency_ms']}ms • TLS {result['tls']}")
+             else:
+                 st.error(f"🚨 {auto_name}: {result['error']}")
+             time.sleep(1.2)
+             st.rerun()
 
     st.divider()
 
