@@ -447,7 +447,9 @@ def ask_sentinel_copilot(question: str, depth: str, recent_incidents: list) -> s
             "Sorry, this application is specifically built for SRE and infrastructure "
             "troubleshooting, so I cannot help with that request. Please ask a question "
             "related to system errors, servers, databases, or cloud incidents!"
-        )depth_rules = {
+        )
+
+    depth_rules = {
         "Basic": (
             "Explain in simple, plain English (2–3 short bullet points max). "
             "Avoid deep jargon; focus on what happened and the immediate fix."
