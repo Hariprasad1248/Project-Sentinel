@@ -431,7 +431,23 @@ def get_gemini_client():
 
 
 def ask_sentinel_copilot(question: str, depth: str, recent_incidents: list) -> str:
-    depth_rules = {
+    sre_keywords = {
+        "error", "http", "500", "502", "503", "429", "404", "504", "db", "database",
+        "postgres", "pool", "memory", "oom", "leak", "cpu", "ram", "disk", "latency",
+        "timeout", "ssl", "tls", "cert", "api", "gateway", "server", "pod", "k8s",
+        "kubernetes", "docker", "container", "nginx", "redis", "kafka", "network",
+        "dns", "incident", "outage", "deploy", "crash", "restart", "log", "sre",
+        "devops", "cloud", "aws", "gcp", "render", "supabase", "sentinel", "fix",
+        "troubleshoot", "debug", "rate", "limit", "circuit", "breaker", "scale",
+        "microservice", "endpoint", "service", "port", "connection", "exception"
+    }
+    q_words = set(question.lower().replace("?", "").replace(",", "").replace(".", "").split())
+    if not (q_words & sre_keywords):
+        return (
+            "Sorry, this application is specifically built for SRE and infrastructure "
+            "troubleshooting, so I cannot help with that request. Please ask a question "
+            "related to system errors, servers, databases, or cloud incidents!"
+        )depth_rules = {
         "Basic": (
             "Explain in simple, plain English (2–3 short bullet points max). "
             "Avoid deep jargon; focus on what happened and the immediate fix."
