@@ -38,7 +38,6 @@ class SecurityAuditReport(BaseModel):
     )
 
 
-# Pre-compiled regex patterns for high-speed single-pass scanning
 SECRET_PATTERNS = [
     ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("Google / Gemini API Key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
@@ -63,7 +62,6 @@ URL_EXTRACTOR = re.compile(r"https?://[^\s<>'\"()\[\]]+")
 
 
 def _is_ssrf_blocked(hostname: str) -> tuple[bool, str]:
-    """Blocks loopback, private RFC1918, link-local, and cloud metadata IPs to prevent SSRF."""
     if not hostname:
         return True, "Missing hostname"
     lower_h = hostname.lower()
@@ -82,7 +80,6 @@ def _is_ssrf_blocked(hostname: str) -> tuple[bool, str]:
 
 
 def _synthesize_security_report(target_label: str, target_type: str, raw_findings: list[str], telemetry_summary: str) -> SecurityAuditReport:
-    """Uses Gemini 3.5 Flash-Lite with 1.23M RAG store to generate a structured security audit report."""
     findings_text = "\n".join(f"- {item}" for item in raw_findings) if raw_findings else "- No deterministic vulnerabilities detected."
     prompt = f"""
 You are Project Sentinel's Principal Application Security & SRE Vulnerability Auditor.
@@ -131,7 +128,6 @@ Produce a precise, advanced security vulnerability report:
 
 
 def scan_https_vulnerabilities(raw_url: str) -> dict:
-    """Performs a comprehensive TLS, HTTP security header, cookie, and leak audit on any HTTPS URL."""
     clean = raw_url.strip()
     if clean.startswith("[") and "](" in clean and clean.endswith(")"):
         clean = clean.split("](", 1)[1][:-1].strip()
@@ -237,7 +233,6 @@ def scan_https_vulnerabilities(raw_url: str) -> dict:
 
 
 def scan_csv_vulnerabilities(file_bytes: bytes, filename: str, max_rows: int = 25000) -> dict:
-    """Streams a CSV file in O(1) memory overhead to detect CSV injection, SQLi/XSS payloads, secrets, and PII."""
     findings = []
     stats = {"rows_scanned": 0, "columns": 0, "formula_injections": 0, "secrets": 0, "injections": 0, "pii": 0}
 
@@ -259,7 +254,6 @@ def scan_csv_vulnerabilities(file_bytes: bytes, filename: str, max_rows: int = 2
                     continue
                 col_name = headers[col_idx] if col_idx < len(headers) else f"col_{col_idx + 1}"
 
-                # 1. CSV Formula / DDE Injection check
                 if val[0] in ("=", "+", "-", "@") and not re.match(r"^[-+]?\d+(\.\d+)?$", val):
                     stats["formula_injections"] += 1
                     if len(findings) < 40:
@@ -267,21 +261,18 @@ def scan_csv_vulnerabilities(file_bytes: bytes, filename: str, max_rows: int = 2
                             f"HIGH [Row {row_idx}, Col '{col_name}']: CSV Formula/DDE Injection payload starting with '{val[0]}' (`{val[:45]}`)."
                         )
 
-                # 2. Secrets / API keys
                 for label, pat in SECRET_PATTERNS:
                     if pat.search(val):
                         stats["secrets"] += 1
                         if len(findings) < 40:
                             findings.append(f"CRITICAL [Row {row_idx}, Col '{col_name}']: Exposed {label} detected.")
 
-                # 3. SQLi / XSS / Path Traversal
                 for label, pat in INJECTION_PATTERNS:
                     if pat.search(val):
                         stats["injections"] += 1
                         if len(findings) < 40:
                             findings.append(f"HIGH [Row {row_idx}, Col '{col_name}']: Embedded {label} (`{val[:45]}`).")
 
-                # 4. Unmasked PII
                 for label, pat in PII_PATTERNS:
                     if pat.search(val):
                         stats["pii"] += 1
@@ -308,7 +299,6 @@ def scan_csv_vulnerabilities(file_bytes: bytes, filename: str, max_rows: int = 2
 
 
 def scan_pdf_vulnerabilities(file_bytes: bytes, filename: str, max_pages: int = 80) -> dict:
-    """Inspects PDF structure, embedded JavaScript/auto-actions, metadata leaks, URLs, and secrets."""
     findings = []
     extracted_urls = set()
 
@@ -317,12 +307,10 @@ def scan_pdf_vulnerabilities(file_bytes: bytes, filename: str, max_pages: int = 
         total_pages = len(reader.pages)
         meta = reader.metadata or {}
 
-        # 1. Metadata & Software Fingerprint Leaks
         for meta_key in ("/Author", "/Creator", "/Producer"):
             if meta.get(meta_key):
                 findings.append(f"LOW [Metadata {meta_key}]: Discloses internal authoring tool/identity (`{str(meta.get(meta_key))[:80]}`).")
 
-        # 2. Structural Active-Content Inspection (/JavaScript, /OpenAction, /AA, /Launch)
         raw_sample = file_bytes[:400000].decode("latin-1", errors="ignore")
         dangerous_pdf_tags = {
             "/JavaScript": "CRITICAL: Embedded JavaScript (/JavaScript) found inside PDF object tree.",
@@ -336,7 +324,6 @@ def scan_pdf_vulnerabilities(file_bytes: bytes, filename: str, max_pages: int = 
             if tag in raw_sample:
                 findings.append(alert)
 
-        # 3. Page-by-Page Text, Secret, and Hyperlink Scan
         pages_to_scan = min(total_pages, max_pages)
         for p_idx in range(pages_to_scan):
             page_text = reader.pages[p_idx].extract_text() or ""

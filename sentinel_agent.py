@@ -64,10 +64,6 @@ class CpuTriageReport(BaseModel):
     )
 
 
-# ==========================================
-# 1. CONTINUOUS CPU PERFORMANCE GUARDIAN
-# ==========================================
-
 def collect_cpu_snapshot() -> dict:
     """Samples overall CPU %, per-core saturation, RAM %, and delta per-process CPU metrics."""
     proc_refs = []
@@ -123,7 +119,6 @@ def collect_cpu_snapshot() -> dict:
 
 
 def analyze_cpu_spike_with_gemini(snapshot: dict) -> tuple[CpuTriageReport, str]:
-    """Determines if a CPU spike is a normal expected workload or an abnormal fault requiring repair."""
     prompt = f"""
 You are Project Sentinel's Autonomous CPU & Performance SRE Engine.
 A CPU utilization spike was detected above {CPU_SPIKE_THRESHOLD}%:
@@ -175,7 +170,6 @@ Analyze all running processes and system telemetry:
 
 
 def repair_cpu_anomaly(culprit_pid: int, culprit_name: str) -> str:
-    """Safely terminates/repairs the approved runaway process without touching protected OS/Sentinel processes."""
     protected_names = {
         "System", "svchost.exe", "csrss.exe", "wininit.exe",
         "init", "systemd", "streamlit.exe", "streamlit"
@@ -196,10 +190,6 @@ def repair_cpu_anomaly(culprit_pid: int, culprit_name: str) -> str:
         return f"Repair executed with warning on PID {culprit_pid}: {e}"
 
 
-# ==========================================
-# 2. REAL-WORLD URL & LOCAL SERVICE PROBES
-# ==========================================
-
 def get_recent_logs(lines=15):
     if not os.path.exists(LOG_FILE):
         return "External endpoint monitored over HTTP/HTTPS."
@@ -208,7 +198,6 @@ def get_recent_logs(lines=15):
 
 
 def inspect_tls_certificate(target_url: str) -> dict:
-    """Checks TLS/SSL certificate validity and days remaining for HTTPS websites."""
     parsed = urlparse(target_url)
     if parsed.scheme != "https" or not parsed.hostname:
         return {"ok": True, "info": "Non-HTTPS endpoint"}
@@ -238,7 +227,6 @@ def inspect_tls_certificate(target_url: str) -> dict:
 
 
 def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, str | None, str]:
-    """Probes any local microservice or real-world website/API URL."""
     if is_local_chaos:
         try:
             res = requests.get(target_url, timeout=3)
@@ -250,7 +238,6 @@ def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, s
                 return False, err, get_recent_logs()
             return False, None, "Local service healthy"
         except Exception as e:
-            # Skip local chaos auto-respawn on cloud platforms where target_app.py isn't running
             if not os.path.exists("target_app.py"):
                 return False, None, "Local chaos target skipped in cloud environment"
             return True, f"Unreachable / Timeout ({type(e).__name__})", get_recent_logs()
@@ -295,25 +282,6 @@ def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, s
         return True, "DNS / Connection Refused", f"DNS Resolution or TCP Refused for {target_url}: {e}"
     except Exception as e:
         return True, f"Probe Failure ({type(e).__name__})", f"Unexpected Probe Exception on {target_url}: {type(e).__name__}: {e}"
-
-
-def send_alert_webhook(webhook_url: str, service_name: str, error_summary: str, root_cause: str, action: str, mttr: float):
-    if not webhook_url:
-        return
-    payload = {
-        "content": (
-            f"🛡️ **Project Sentinel Incident Resolved**\n"
-            f"• **Service:** `{service_name}`\n"
-            f"• **Fault:** `{error_summary}`\n"
-            f"• **AI Root Cause:** {root_cause}\n"
-            f"• **Action Executed:** `{action}`\n"
-            f"• **MTTR:** `{mttr}s`"
-        )
-    }
-    try:
-        requests.post(webhook_url, json=payload, timeout=4)
-    except Exception as e:
-        print(f"[Alert Webhook Warning] {e}")
 
 
 def diagnose_with_gemini(service_name: str, target_url: str, error_summary: str, logs: str):
@@ -396,12 +364,8 @@ def execute_remediation(target: dict, process_down: bool):
                 print(f"[Remediation Webhook Error] {e}")
 
 
-# ==========================================
-# 3. MAIN AUTONOMOUS SENTINEL CONTROL LOOP
-# ==========================================
-
 def run_sentinel():
-    print("🛡️ Project Sentinel Background Engine Active (CPU Guardian + Real-World URL + Self-Healing)...")
+    print("🛡️ Project Sentinel Background Engine Active...")
     detect_timers = {}
 
     while True:
@@ -433,23 +397,12 @@ def run_sentinel():
                             "post_mortem": pending["post_mortem"],
                         }
                     )
-                    send_alert_webhook(
-                        cfg.get("webhook_url", ""),
-                        pending["service_name"],
-                        pending["error"],
-                        pending["root_cause"],
-                        repair_msg,
-                        mttr,
-                    )
                     db.update_config({"status": "HEALTHY", "approved_fix": False, "pending_incident": None})
                     detect_timers.pop("cpu", None)
-                    print(f"✅ CPU Anomaly Repaired & Logged in {mttr}s: {repair_msg}")
 
             elif cpu_snap["overall_cpu"] >= CPU_SPIKE_THRESHOLD:
-                print(f"📊 CPU Change Detected ({cpu_snap['overall_cpu']:.1f}%). Analyzing causes...")
                 triage, cited_src = analyze_cpu_spike_with_gemini(cpu_snap)
                 if triage.is_normal_workload:
-                    print(f"🟢 Normal CPU Activity ({triage.classification_reason}) — Continuing monitoring.")
                     detect_timers.pop("cpu", None)
                 else:
                     any_incident_active = True
@@ -485,19 +438,9 @@ def run_sentinel():
                                 "post_mortem": cpu_incident["post_mortem"],
                             }
                         )
-                        send_alert_webhook(
-                            cfg.get("webhook_url", ""),
-                            cpu_incident["service_name"],
-                            cpu_incident["error"],
-                            cpu_incident["root_cause"],
-                            repair_msg,
-                            mttr,
-                        )
                         detect_timers.pop("cpu", None)
-                        print(f"✅ Autonomous CPU Repair Completed in {mttr}s: {repair_msg}")
                     else:
                         db.update_config({"status": "AWAITING_APPROVAL", "pending_incident": cpu_incident})
-                        print("✋ Abnormal CPU Fault Found! Full report generated. Waiting for user acceptance...")
 
             # --- STAGE B: Real-World URL & Local Microservice Probes ---
             for target in targets:
@@ -516,7 +459,6 @@ def run_sentinel():
                     if cfg.get("status") == "AWAITING_APPROVAL" and pending and pending.get("target_url") == t_url:
                         diagnosis = pending
                     else:
-                        print(f"🚨 Anomaly on [{t_name}]: {error_summary}")
                         plan, cited_source = diagnose_with_gemini(t_name, t_url, error_summary, telemetry_logs)
                         diagnosis = {
                             "type": "ENDPOINT_ANOMALY",
@@ -532,7 +474,6 @@ def run_sentinel():
                         }
 
                     if cfg.get("auto_heal", True) or cfg.get("approved_fix", False):
-                        print(f"⚡ Healing [{t_name}] via {diagnosis['action']}...")
                         execute_remediation(target, process_down)
                         mttr = round(time.time() - detect_timers[t_url], 2)
                         mode_label = "Autonomous" if cfg.get("auto_heal", True) else "Human-Approved"
@@ -552,15 +493,6 @@ def run_sentinel():
                             }
                         )
 
-                        send_alert_webhook(
-                            cfg.get("webhook_url", ""),
-                            t_name,
-                            error_summary,
-                            diagnosis["root_cause"],
-                            diagnosis["action"],
-                            mttr,
-                        )
-
                         db.update_config(
                             {
                                 "status": "HEALTHY",
@@ -569,7 +501,6 @@ def run_sentinel():
                             }
                         )
                         detect_timers.pop(t_url, None)
-                        print(f"✅ [{t_name}] Analyzed, Healed & Saved to Supabase in {mttr}s!")
                     else:
                         db.update_config(
                             {
@@ -577,7 +508,6 @@ def run_sentinel():
                                 "pending_incident": diagnosis,
                             }
                         )
-                        print(f"✋ Governance Hold on [{t_name}]: Waiting for human approval...")
                 else:
                     detect_timers.pop(t_url, None)
 
