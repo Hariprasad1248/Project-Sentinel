@@ -1,7 +1,11 @@
 import os
 from supabase import create_client, Client
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
+_raw_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+if _raw_url.endswith("/rest/v1"):
+    _raw_url = _raw_url[: -len("/rest/v1")]
+
+SUPABASE_URL = _raw_url
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 
 _client: Client | None = None
