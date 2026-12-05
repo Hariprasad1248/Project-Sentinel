@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+requests
+psutil
+google-genai
+streamlit
+pydantic

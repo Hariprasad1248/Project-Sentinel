@@ -1,0 +1,5 @@
+﻿knowledge_base/
+*.log
+sentinel_state.json
+__pycache__/
+.env
