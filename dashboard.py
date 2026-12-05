@@ -1,11 +1,12 @@
 import os
-import sys
 import time
 import html
-import requests
-import streamlit as st
 import ssl
 import socket
+import threading
+import psutil
+import requests
+import streamlit as st
 from urllib.parse import urlparse
 from datetime import datetime, timezone
 from google import genai
@@ -434,6 +435,18 @@ def get_gemini_client():
     return genai.Client()
 
 
+@st.cache_resource
+def start_background_sentinel_agent():
+    """Spawns sentinel_agent.run_sentinel() once inside a singleton daemon thread."""
+    import sentinel_agent
+    t = threading.Thread(target=sentinel_agent.run_sentinel, daemon=True, name="SentinelBackgroundAgent")
+    t.start()
+    return True
+
+
+start_background_sentinel_agent()
+
+
 def analyze_real_world_url(name: str, url: str, remediation_webhook: str = "") -> dict:
     """Probes any real-world app/website URL for HTTP status, latency, SSL expiry, and AI SRE diagnosis."""
     if not url.startswith(("http://", "https://")):
@@ -464,7 +477,7 @@ def analyze_real_world_url(name: str, url: str, remediation_webhook: str = "") -
     try:
         res = requests.get(
             url,
-            headers={"User-Agent": "ProjectSentinel-SRE-Probe/2.0"},
+            headers={"User-Agent": "ProjectSentinel-SRE-Probe/3.0"},
             timeout=10,
             allow_redirects=True,
         )
@@ -493,24 +506,42 @@ def analyze_real_world_url(name: str, url: str, remediation_webhook: str = "") -
             )
             if remediation_webhook:
                 try:
-                    requests.post(remediation_webhook, json={"event": "sentinel_auto_heal", "service": name, "url": url}, timeout=5)
+                    requests.post(
+                        remediation_webhook,
+                        json={"event": "sentinel_auto_heal", "service": name, "url": url},
+                        timeout=5,
+                    )
                 except Exception:
                     pass
-            db.log_incident({
-                "service_name": name,
-                "target_url": url,
-                "error_summary": error_summary,
-                "root_cause": f"Real-world probe detected {error_summary} (Server: {server_hdr}, TLS: {tls_note})",
-                "recommended_action": "TRIGGER_DEPLOY_WEBHOOK" if remediation_webhook else "EDGE_FAILOVER_AND_ALERT",
-                "confidence": 94,
-                "cited_source": "enterprise_sre_archive_part_04.json",
-                "mttr_seconds": round(latency_ms / 1000, 2),
-                "healing_mode": "Real-World Live Audit",
-                "post_mortem": ai_report,
-            })
-            return {"healthy": False, "status_code": res.status_code, "latency_ms": latency_ms, "tls": tls_note, "error": error_summary}
+            db.log_incident(
+                {
+                    "service_name": name,
+                    "target_url": url,
+                    "error_summary": error_summary,
+                    "root_cause": f"Real-world probe detected {error_summary} (Server: {server_hdr}, TLS: {tls_note})",
+                    "recommended_action": "TRIGGER_DEPLOY_WEBHOOK" if remediation_webhook else "EDGE_FAILOVER_AND_ALERT",
+                    "confidence": 94,
+                    "cited_source": "enterprise_sre_archive_part_04.json",
+                    "mttr_seconds": round(latency_ms / 1000, 2),
+                    "healing_mode": "Real-World Live Audit",
+                    "post_mortem": ai_report,
+                }
+            )
+            return {
+                "healthy": False,
+                "status_code": res.status_code,
+                "latency_ms": latency_ms,
+                "tls": tls_note,
+                "error": error_summary,
+            }
 
-        return {"healthy": True, "status_code": res.status_code, "latency_ms": latency_ms, "tls": tls_note, "server": server_hdr}
+        return {
+            "healthy": True,
+            "status_code": res.status_code,
+            "latency_ms": latency_ms,
+            "tls": tls_note,
+            "server": server_hdr,
+        }
 
     except Exception as e:
         err = f"Unreachable / Timeout ({type(e).__name__})"
@@ -519,19 +550,22 @@ def analyze_real_world_url(name: str, url: str, remediation_webhook: str = "") -
             "Medium",
             [],
         )
-        db.log_incident({
-            "service_name": name,
-            "target_url": url,
-            "error_summary": err,
-            "root_cause": f"Connection/DNS/Timeout failure probing {url}: {str(e)[:120]}",
-            "recommended_action": "DNS_FAILOVER_AND_RESTART",
-            "confidence": 92,
-            "cited_source": "enterprise_sre_archive_part_09.json",
-            "mttr_seconds": 10.0,
-            "healing_mode": "Real-World Live Audit",
-            "post_mortem": ai_report,
-        })
+        db.log_incident(
+            {
+                "service_name": name,
+                "target_url": url,
+                "error_summary": err,
+                "root_cause": f"Connection/DNS/Timeout failure probing {url}: {str(e)[:120]}",
+                "recommended_action": "DNS_FAILOVER_AND_RESTART",
+                "confidence": 92,
+                "cited_source": "enterprise_sre_archive_part_09.json",
+                "mttr_seconds": 10.0,
+                "healing_mode": "Real-World Live Audit",
+                "post_mortem": ai_report,
+            }
+        )
         return {"healthy": False, "status_code": 0, "latency_ms": 10000, "tls": tls_note, "error": err}
+
 
 def ask_sentinel_copilot(question: str, depth: str, recent_incidents: list) -> str:
     sre_keywords = {
@@ -542,7 +576,7 @@ def ask_sentinel_copilot(question: str, depth: str, recent_incidents: list) -> s
         "dns", "incident", "outage", "deploy", "crash", "restart", "log", "sre",
         "devops", "cloud", "aws", "gcp", "render", "supabase", "sentinel", "fix",
         "troubleshoot", "debug", "rate", "limit", "circuit", "breaker", "scale",
-        "microservice", "endpoint", "service", "port", "connection", "exception"
+        "microservice", "endpoint", "service", "port", "connection", "exception",
     }
     q_words = set(question.lower().replace("?", "").replace(",", "").replace(".", "").split())
     if not (q_words & sre_keywords):
@@ -637,6 +671,10 @@ with st.sidebar:
     else:
         st.warning("🟡 **Governance Gate** — Pauses for human approval")
 
+    cpu_now = psutil.cpu_percent(interval=0.1)
+    ram_now = psutil.virtual_memory().percent
+    st.caption(f"🖥️ Host Telemetry: **CPU {cpu_now:.1f}%** • **RAM {ram_now:.1f}%**")
+
     with st.expander("🔔 On-Call Alert Webhook"):
         hook_input = st.text_input(
             "Slack / Discord Webhook URL",
@@ -675,7 +713,6 @@ with st.sidebar:
         )
         if st.button("🔍 Analyze & Monitor URL", use_container_width=True, type="primary"):
             raw = new_url.strip()
-            # Handle accidental Markdown links like [https://site.com](https://site.com) or [https://site.com]
             if raw.startswith("[") and "](" in raw and raw.endswith(")"):
                 raw = raw.split("](", 1)[1][:-1].strip()
             raw = raw.strip("[]()\"' ")
@@ -763,7 +800,8 @@ st.markdown(
 )
 
 
-# --- LIVE TELEMETRY & PIPELINE SECTION ---
+# --- NON-BLOCKING LIVE TELEMETRY & PERMISSION GATE FRAGMENT ---
+@st.fragment(run_every="3s")
 def live_telemetry_section():
     live_cfg = db.get_config()
     live_targets = db.get_targets()
@@ -847,7 +885,7 @@ def live_telemetry_section():
         <div class="pipeline-box">
             <div class="pipeline-title">🔄 Live Autonomous AIOps Healing Pipeline</div>
             <div class="pipeline-grid">
-                <div class="pipe-step {s1_cls}">1️⃣ Continuous HTTP Telemetry Probe</div>
+                <div class="pipe-step {s1_cls}">1️⃣ Continuous CPU & HTTP Probe</div>
                 <div class="pipe-step {s2_cls}">2️⃣ Fault & Latency Anomaly Guard</div>
                 <div class="pipe-step {s3_cls}">3️⃣ Gemini 1.23M RAG Root-Cause AI</div>
                 <div class="pipe-step {s4_cls}">4️⃣ Auto-Heal & Supabase Post-Mortem</div>
@@ -859,20 +897,29 @@ def live_telemetry_section():
 
     if status == "AWAITING_APPROVAL" and live_cfg.get("pending_incident"):
         pending = live_cfg["pending_incident"]
-        st.warning(f"### ✋ Human Approval Required — {pending.get('service_name', 'Service')}")
-        c1, c2 = st.columns([3, 1])
-        with c1:
-            st.markdown(f"**Target:** `{pending.get('target_url', '')}` | **Fault:** `{pending.get('error', '')}`")
-            st.markdown(f"**AI Root Cause:** {pending.get('root_cause', '')}")
+        with st.container(border=True):
+            st.warning(f"### ✋ Permission Required — Anomaly Detected: {pending.get('service_name', 'Service')}")
+            st.markdown(f"**Target:** `{pending.get('target_url', '')}` | **Detected Fault:** `{pending.get('error', '')}`")
+            st.markdown(f"**Root Cause Summary:** {pending.get('root_cause', '')}")
             st.markdown(
-                f"**Proposed Action:** `{pending.get('action', '')}` | **Confidence:** `{pending.get('confidence', 95)}%`"
+                f"**Proposed Repair Action:** `{pending.get('action', '')}` | **AI Confidence:** `{pending.get('confidence', 95)}%`"
             )
+            if pending.get("post_mortem"):
+                st.markdown("**Full Cause Analysis Report:**")
+                st.markdown(pending["post_mortem"])
             st.caption(f"📚 Grounded Citation: `{pending.get('source', '')}`")
-        with c2:
-            st.write("")
-            if st.button("✅ Approve & Execute Fix", type="primary", use_container_width=True):
-                db.update_config({"approved_fix": True})
-                st.rerun()
+
+            b1, b2 = st.columns(2)
+            with b1:
+                if st.button("✅ Grant Permission & Solve Now", type="primary", use_container_width=True):
+                    db.update_config({"approved_fix": True})
+                    st.toast("Permission granted! Background agent is solving the issue...", icon="🛠️")
+                    st.rerun()
+            with b2:
+                if st.button("❌ Dismiss (Normal Activity)", use_container_width=True):
+                    db.update_config({"status": "HEALTHY", "approved_fix": False, "pending_incident": None})
+                    st.toast("Dismissed as normal workload. Continuing background monitoring.", icon="🟢")
+                    st.rerun()
         st.divider()
 
     st.markdown(
@@ -887,7 +934,7 @@ def live_telemetry_section():
 
     if not incidents:
         st.info(
-            "✅ All monitored endpoints nominal. Trigger a chaos fault from the left sidebar (or add a failing endpoint URL) to watch Sentinel diagnose, heal, and log a post-mortem."
+            "✅ All monitored endpoints & CPU metrics nominal. Trigger a chaos fault from the left sidebar (or paste a failing URL) to watch Sentinel diagnose, heal, and log a post-mortem."
         )
     else:
         for idx, inc in enumerate(incidents[:5]):
@@ -938,11 +985,6 @@ def live_telemetry_section():
                     key=f"dl_{inc.get('id', idx)}",
                 )
 
-
-# Cross-platform live refresh (@st.fragment on Linux/Render, safe rerun on Windows)
-_use_fragment = not sys.platform.startswith("win")
-if _use_fragment:
-    live_telemetry_section = st.fragment(run_every="3s")(live_telemetry_section)
 
 live_telemetry_section()
 
@@ -1021,8 +1063,4 @@ if active_prompt:
                 formatted_reply = f"**[{answer_level} Level]**\n\n{reply}"
                 st.markdown(formatted_reply)
     st.session_state["chat_messages"].append({"role": "assistant", "content": formatted_reply})
-    st.rerun()
-
-if not _use_fragment:
-    time.sleep(3)
     st.rerun()

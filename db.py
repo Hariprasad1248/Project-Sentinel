@@ -10,11 +10,13 @@ SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 
 _client: Client | None = None
 
+
 def get_db() -> Client | None:
     global _client
     if _client is None and SUPABASE_URL and SUPABASE_KEY:
         _client = create_client(SUPABASE_URL, SUPABASE_KEY)
     return _client
+
 
 def get_config() -> dict:
     db = get_db()
@@ -36,6 +38,7 @@ def get_config() -> dict:
         print(f"[DB Warning] get_config: {e}")
     return default
 
+
 def update_config(fields: dict):
     db = get_db()
     if not db:
@@ -45,9 +48,18 @@ def update_config(fields: dict):
     except Exception as e:
         print(f"[DB Warning] update_config: {e}")
 
+
 def get_targets() -> list[dict]:
     db = get_db()
-    fallback = [{"id": 1, "name": "Payment Microservice (Local)", "url": "http://127.0.0.1:8000/health", "is_local_chaos": True, "remediation_webhook": ""}]
+    fallback = [
+        {
+            "id": 1,
+            "name": "Payment Microservice (Local)",
+            "url": "http://127.0.0.1:8000/health",
+            "is_local_chaos": True,
+            "remediation_webhook": "",
+        }
+    ]
     if not db:
         return fallback
     try:
@@ -56,21 +68,33 @@ def get_targets() -> list[dict]:
     except Exception:
         return fallback
 
+
 def add_target(name: str, url: str, remediation_webhook: str = ""):
     db = get_db()
     if not db:
         return
-    db.table("sentinel_targets").upsert({
-        "name": name.strip(),
-        "url": url.strip(),
-        "is_local_chaos": False,
-        "remediation_webhook": remediation_webhook.strip()
-    }, on_conflict="url").execute()
+    try:
+        db.table("sentinel_targets").upsert(
+            {
+                "name": name.strip(),
+                "url": url.strip(),
+                "is_local_chaos": False,
+                "remediation_webhook": remediation_webhook.strip(),
+            },
+            on_conflict="url",
+        ).execute()
+    except Exception as e:
+        print(f"[DB Warning] add_target: {e}")
+
 
 def delete_target(target_id: int):
     db = get_db()
     if db:
-        db.table("sentinel_targets").delete().eq("id", target_id).execute()
+        try:
+            db.table("sentinel_targets").delete().eq("id", target_id).execute()
+        except Exception as e:
+            print(f"[DB Warning] delete_target: {e}")
+
 
 def log_incident(record: dict):
     db = get_db()
@@ -80,6 +104,7 @@ def log_incident(record: dict):
         db.table("sentinel_incidents").insert(record).execute()
     except Exception as e:
         print(f"[DB Warning] log_incident: {e}")
+
 
 def get_incidents(limit: int = 25) -> list[dict]:
     db = get_db()
@@ -91,7 +116,11 @@ def get_incidents(limit: int = 25) -> list[dict]:
     except Exception:
         return []
 
+
 def clear_incidents():
     db = get_db()
     if db:
-        db.table("sentinel_incidents").delete().gt("id", 0).execute()
+        try:
+            db.table("sentinel_incidents").delete().gt("id", 0).execute()
+        except Exception as e:
+            print(f"[DB Warning] clear_incidents: {e}")

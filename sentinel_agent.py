@@ -19,19 +19,32 @@ LATENCY_THRESHOLD_MS = float(os.environ.get("LATENCY_THRESHOLD_MS", "3500"))
 SSL_MIN_DAYS_REMAINING = int(os.environ.get("SSL_MIN_DAYS_REMAINING", "7"))
 CPU_SPIKE_THRESHOLD = float(os.environ.get("CPU_SPIKE_THRESHOLD", "75.0"))
 
-client = genai.Client()
-
 BROWSER_HEADERS = {
-    "User-Agent": "ProjectSentinel-SRE-Probe/2.0 (+https://project-sentinel.onrender.com)",
+    "User-Agent": "ProjectSentinel-SRE-Probe/3.0 (+https://project-sentinel.onrender.com)",
     "Accept": "text/html,application/json,application/xhtml+xml,*/*;q=0.8",
 }
 
+_client: genai.Client | None = None
+
+
+def get_client() -> genai.Client:
+    global _client
+    if _client is None:
+        _client = genai.Client()
+    return _client
+
 
 class RemediationPlan(BaseModel):
-    root_cause: str = Field(description="Concise technical root cause identified from telemetry/logs and SRE knowledge base")
-    recommended_action: str = Field(description="Specific SRE remediation action (e.g., FLUSH_DB_POOL, FREE_HEAP_RESTART, TRIGGER_DEPLOY_WEBHOOK, ROTATE_TLS_CERT, ENABLE_CDN_FAILOVER)")
+    root_cause: str = Field(
+        description="Concise technical root cause identified from telemetry/logs and SRE knowledge base"
+    )
+    recommended_action: str = Field(
+        description="Specific SRE remediation action (e.g., FLUSH_DB_POOL, FREE_HEAP_RESTART, TRIGGER_DEPLOY_WEBHOOK, ROTATE_TLS_CERT, ENABLE_CDN_FAILOVER)"
+    )
     confidence_score: int = Field(description="Confidence percentage between 85 and 99")
-    post_mortem_summary: str = Field(description="4-bullet executive SRE post-mortem summarizing impact, root cause, fix executed, and prevention")
+    post_mortem_summary: str = Field(
+        description="4-bullet executive SRE post-mortem summarizing impact, root cause, fix executed, and prevention"
+    )
 
 
 class CpuTriageReport(BaseModel):
@@ -42,9 +55,13 @@ class CpuTriageReport(BaseModel):
     culprit_pid: int = Field(description="PID of the primary offending process to repair/terminate, or 0 if none")
     culprit_process: str = Field(description="Name of the primary offending process")
     root_cause: str = Field(description="Detailed technical root cause across all contributing processes")
-    recommended_action: str = Field(description="Specific automated repair action (e.g., TERMINATE_RUNAWAY_PID, RENICE_PROCESS_PRIORITY, RESTART_TARGET_WORKER)")
+    recommended_action: str = Field(
+        description="Specific automated repair action (e.g., TERMINATE_RUNAWAY_PID, RENICE_PROCESS_PRIORITY, RESTART_TARGET_WORKER)"
+    )
     confidence_score: int = Field(description="Confidence score between 85 and 99")
-    full_report: str = Field(description="Comprehensive 4-bullet SRE diagnostic report analyzing all causes, impact, and exact repair steps")
+    full_report: str = Field(
+        description="Comprehensive 4-bullet SRE diagnostic report analyzing all causes, impact, and exact repair steps"
+    )
 
 
 # ==========================================
@@ -52,8 +69,7 @@ class CpuTriageReport(BaseModel):
 # ==========================================
 
 def collect_cpu_snapshot() -> dict:
-    """Samples overall CPU %, per-core usage, RAM %, and accurate top CPU-consuming processes."""
-    # Prime per-process CPU counters before measuring interval
+    """Samples overall CPU %, per-core saturation, RAM %, and delta per-process CPU metrics."""
     proc_refs = []
     for p in psutil.process_iter(["pid", "name", "memory_percent", "cmdline"]):
         try:
@@ -72,20 +88,22 @@ def collect_cpu_snapshot() -> dict:
     for p in proc_refs:
         try:
             cpu_val = p.cpu_percent(interval=None)
-            procs.append({
-                "pid": p.info["pid"],
-                "name": p.info["name"],
-                "cpu_percent": cpu_val,
-                "memory_percent": p.info.get("memory_percent") or 0.0,
-                "cmdline": p.info.get("cmdline") or [],
-            })
+            procs.append(
+                {
+                    "pid": p.info["pid"],
+                    "name": p.info["name"],
+                    "cpu_percent": cpu_val,
+                    "memory_percent": p.info.get("memory_percent") or 0.0,
+                    "cmdline": p.info.get("cmdline") or [],
+                }
+            )
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
 
     top_procs = sorted(procs, key=lambda x: x["cpu_percent"], reverse=True)[:6]
     formatted_procs = []
     for p in top_procs:
-        cmd = " ".join(p["cmdline"])[:90]
+        cmd = " ".join(p["cmdline"])[:100]
         formatted_procs.append(
             f"PID {p['pid']} | {p['name']} | CPU: {p['cpu_percent']:.1f}% | "
             f"MEM: {p['memory_percent']:.1f}% | CMD: {cmd or p['name']}"
@@ -118,7 +136,7 @@ Analyze all running processes and system telemetry:
 3. If abnormal, set is_normal_workload=False, identify the exact culprit PID and process, analyze all contributing causes, and generate a clear 4-bullet diagnostic report and repair action.
 """
     try:
-        response = client.models.generate_content(
+        response = get_client().models.generate_content(
             model="gemini-3.5-flash-lite",
             contents=prompt,
             config=types.GenerateContentConfig(
@@ -145,7 +163,7 @@ Analyze all running processes and system telemetry:
             culprit_process=top.get("name", "unknown"),
             root_cause=f"Process {top.get('name')} (PID {top.get('pid')}) saturating CPU ({snapshot['overall_cpu']:.1f}%)",
             recommended_action="TERMINATE_RUNAWAY_PID",
-            confidence_score=90,
+            confidence_score=91,
             full_report=(
                 f"- **Impact:** System CPU reached {snapshot['overall_cpu']:.1f}%, risking thread starvation.\n"
                 f"- **Primary Cause:** `{top.get('name')}` (PID `{top.get('pid')}`) consuming top CPU cycles.\n"
@@ -223,7 +241,7 @@ def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, s
     """Probes any local microservice or real-world website/API URL."""
     if is_local_chaos:
         try:
-            res = requests.get(target_url, timeout=4)
+            res = requests.get(target_url, timeout=3)
             if res.status_code >= 400:
                 detail = ""
                 if res.headers.get("content-type", "").startswith("application/json"):
@@ -232,6 +250,9 @@ def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, s
                 return False, err, get_recent_logs()
             return False, None, "Local service healthy"
         except Exception as e:
+            # Skip local chaos auto-respawn on cloud platforms where target_app.py isn't running
+            if not os.path.exists("target_app.py"):
+                return False, None, "Local chaos target skipped in cloud environment"
             return True, f"Unreachable / Timeout ({type(e).__name__})", get_recent_logs()
 
     tls_status = inspect_tls_certificate(target_url)
@@ -307,7 +328,7 @@ Recent Telemetry / Probe Diagnostics:
 Search the SRE enterprise knowledge base archives to identify the exact root cause, select the best remediation action, assign a confidence score, and write a concise 4-bullet post-mortem summary tailored to this endpoint.
 """
     try:
-        response = client.models.generate_content(
+        response = get_client().models.generate_content(
             model="gemini-3.5-flash-lite",
             contents=prompt,
             config=types.GenerateContentConfig(
@@ -338,18 +359,23 @@ Search the SRE enterprise knowledge base archives to identify the exact root cau
             root_cause=f"Endpoint anomaly detected on {service_name} ({error_summary})",
             recommended_action="TRIGGER_DEPLOY_WEBHOOK_OR_FAILOVER",
             confidence_score=91,
-            post_mortem_summary=f"- Impact: {service_name} degraded or unreachable ({error_summary})\n- Root Cause: Upstream HTTP/TLS/latency failure\n- Resolution: Automated recovery/webhook triggered\n- Prevention: Configure edge health checks, retries, and TLS expiry alerts"
+            post_mortem_summary=(
+                f"- Impact: {service_name} degraded or unreachable ({error_summary})\n"
+                f"- Root Cause: Upstream HTTP/TLS/latency failure\n"
+                f"- Resolution: Automated recovery/webhook triggered\n"
+                f"- Prevention: Configure edge health checks, retries, and TLS expiry alerts"
+            ),
         )
         return fallback, f"Fallback Runbook ({str(e)[:35]})"
 
 
 def execute_remediation(target: dict, process_down: bool):
     if target.get("is_local_chaos"):
-        if process_down:
+        if process_down and os.path.exists("target_app.py"):
             subprocess.Popen(
                 [sys.executable, "-m", "uvicorn", "target_app:app", "--host", "127.0.0.1", "--port", "8000"],
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
+                stderr=subprocess.DEVNULL,
             )
             time.sleep(2.5)
         else:
@@ -361,7 +387,11 @@ def execute_remediation(target: dict, process_down: bool):
         hook = target.get("remediation_webhook", "").strip()
         if hook:
             try:
-                requests.post(hook, json={"event": "sentinel_auto_heal", "service": target["name"], "url": target["url"]}, timeout=5)
+                requests.post(
+                    hook,
+                    json={"event": "sentinel_auto_heal", "service": target["name"], "url": target["url"]},
+                    timeout=5,
+                )
             except Exception as e:
                 print(f"[Remediation Webhook Error] {e}")
 
@@ -371,177 +401,191 @@ def execute_remediation(target: dict, process_down: bool):
 # ==========================================
 
 def run_sentinel():
-    print("🛡️ Project Sentinel Agent Active (CPU Guardian + Real-World URL + Chaos Self-Healing)...")
+    print("🛡️ Project Sentinel Background Engine Active (CPU Guardian + Real-World URL + Self-Healing)...")
     detect_timers = {}
 
     while True:
-        cfg = db.get_config()
-        targets = db.get_targets()
-        any_incident_active = False
+        try:
+            cfg = db.get_config()
+            targets = db.get_targets()
+            any_incident_active = False
 
-        # --- STAGE A: Continuous CPU Performance Guardian ---
-        cpu_snap = collect_cpu_snapshot()
-        pending = cfg.get("pending_incident")
+            # --- STAGE A: Continuous CPU Performance Guardian ---
+            cpu_snap = collect_cpu_snapshot()
+            pending = cfg.get("pending_incident")
 
-        if cfg.get("status") == "AWAITING_APPROVAL" and pending and pending.get("type") == "CPU_ANOMALY":
-            any_incident_active = True
-            if cfg.get("approved_fix", False):
-                repair_msg = repair_cpu_anomaly(pending.get("culprit_pid", 0), pending.get("culprit_process", ""))
-                mttr = round(time.time() - detect_timers.get("cpu", time.time()), 2)
-                db.log_incident({
-                    "service_name": pending["service_name"],
-                    "target_url": "local://system-cpu-monitor",
-                    "error_summary": pending["error"],
-                    "root_cause": pending["root_cause"],
-                    "recommended_action": repair_msg,
-                    "confidence": pending["confidence"],
-                    "cited_source": pending["source"],
-                    "mttr_seconds": mttr,
-                    "healing_mode": "Human-Approved CPU Repair",
-                    "post_mortem": pending["post_mortem"],
-                })
-                send_alert_webhook(
-                    cfg.get("webhook_url", ""),
-                    pending["service_name"],
-                    pending["error"],
-                    pending["root_cause"],
-                    repair_msg,
-                    mttr,
-                )
-                db.update_config({"status": "HEALTHY", "approved_fix": False, "pending_incident": None})
-                detect_timers.pop("cpu", None)
-                print(f"✅ CPU Anomaly Repaired & Logged in {mttr}s: {repair_msg}")
-
-        elif cpu_snap["overall_cpu"] >= CPU_SPIKE_THRESHOLD:
-            print(f"📊 CPU Change Detected ({cpu_snap['overall_cpu']:.1f}%). Analyzing causes...")
-            triage, cited_src = analyze_cpu_spike_with_gemini(cpu_snap)
-            if triage.is_normal_workload:
-                print(f"🟢 Normal CPU Activity ({triage.classification_reason}) — Continuing monitoring.")
-                detect_timers.pop("cpu", None)
-            else:
+            if cfg.get("status") == "AWAITING_APPROVAL" and pending and pending.get("type") == "CPU_ANOMALY":
                 any_incident_active = True
-                detect_timers.setdefault("cpu", time.time())
-                cpu_incident = {
-                    "type": "CPU_ANOMALY",
-                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "service_name": f"CPU Performance Guardian ({triage.culprit_process})",
-                    "target_url": "local://system-cpu-monitor",
-                    "error": f"Abnormal CPU Spike: {cpu_snap['overall_cpu']:.1f}% (PID {triage.culprit_pid}: {triage.culprit_process})",
-                    "culprit_pid": triage.culprit_pid,
-                    "culprit_process": triage.culprit_process,
-                    "root_cause": triage.root_cause,
-                    "action": triage.recommended_action,
-                    "confidence": triage.confidence_score,
-                    "source": cited_src,
-                    "post_mortem": triage.full_report,
-                }
-                if cfg.get("auto_heal", True):
-                    repair_msg = repair_cpu_anomaly(triage.culprit_pid, triage.culprit_process)
-                    mttr = round(time.time() - detect_timers["cpu"], 2)
-                    db.log_incident({
-                        "service_name": cpu_incident["service_name"],
-                        "target_url": "local://system-cpu-monitor",
-                        "error_summary": cpu_incident["error"],
-                        "root_cause": cpu_incident["root_cause"],
-                        "recommended_action": repair_msg,
-                        "confidence": cpu_incident["confidence"],
-                        "cited_source": cited_src,
-                        "mttr_seconds": mttr,
-                        "healing_mode": "Autonomous CPU Repair",
-                        "post_mortem": cpu_incident["post_mortem"],
-                    })
+                if cfg.get("approved_fix", False):
+                    repair_msg = repair_cpu_anomaly(pending.get("culprit_pid", 0), pending.get("culprit_process", ""))
+                    mttr = round(time.time() - detect_timers.get("cpu", time.time()), 2)
+                    db.log_incident(
+                        {
+                            "service_name": pending["service_name"],
+                            "target_url": "local://system-cpu-monitor",
+                            "error_summary": pending["error"],
+                            "root_cause": pending["root_cause"],
+                            "recommended_action": repair_msg,
+                            "confidence": pending["confidence"],
+                            "cited_source": pending["source"],
+                            "mttr_seconds": mttr,
+                            "healing_mode": "Human-Approved CPU Repair",
+                            "post_mortem": pending["post_mortem"],
+                        }
+                    )
                     send_alert_webhook(
                         cfg.get("webhook_url", ""),
-                        cpu_incident["service_name"],
-                        cpu_incident["error"],
-                        cpu_incident["root_cause"],
+                        pending["service_name"],
+                        pending["error"],
+                        pending["root_cause"],
                         repair_msg,
                         mttr,
                     )
+                    db.update_config({"status": "HEALTHY", "approved_fix": False, "pending_incident": None})
                     detect_timers.pop("cpu", None)
-                    print(f"✅ Autonomous CPU Repair Completed in {mttr}s: {repair_msg}")
+                    print(f"✅ CPU Anomaly Repaired & Logged in {mttr}s: {repair_msg}")
+
+            elif cpu_snap["overall_cpu"] >= CPU_SPIKE_THRESHOLD:
+                print(f"📊 CPU Change Detected ({cpu_snap['overall_cpu']:.1f}%). Analyzing causes...")
+                triage, cited_src = analyze_cpu_spike_with_gemini(cpu_snap)
+                if triage.is_normal_workload:
+                    print(f"🟢 Normal CPU Activity ({triage.classification_reason}) — Continuing monitoring.")
+                    detect_timers.pop("cpu", None)
                 else:
-                    db.update_config({"status": "AWAITING_APPROVAL", "pending_incident": cpu_incident})
-                    print("✋ Abnormal CPU Fault Found! Full report generated. Waiting for user acceptance...")
-
-        # --- STAGE B: Real-World URL & Local Microservice Probes ---
-        for target in targets:
-            t_url = target["url"]
-            t_name = target["name"]
-            is_local = bool(target.get("is_local_chaos"))
-
-            process_down, error_summary, telemetry_logs = probe_real_world_url(t_url, is_local)
-
-            if error_summary:
-                any_incident_active = True
-                if t_url not in detect_timers:
-                    detect_timers[t_url] = time.time()
-
-                pending = cfg.get("pending_incident")
-                if cfg.get("status") == "AWAITING_APPROVAL" and pending and pending.get("target_url") == t_url:
-                    diagnosis = pending
-                else:
-                    print(f"🚨 Anomaly on [{t_name}]: {error_summary}")
-                    plan, cited_source = diagnose_with_gemini(t_name, t_url, error_summary, telemetry_logs)
-                    diagnosis = {
-                        "type": "ENDPOINT_ANOMALY",
+                    any_incident_active = True
+                    detect_timers.setdefault("cpu", time.time())
+                    cpu_incident = {
+                        "type": "CPU_ANOMALY",
                         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        "service_name": t_name,
-                        "target_url": t_url,
-                        "error": error_summary,
-                        "root_cause": plan.root_cause,
-                        "action": plan.recommended_action,
-                        "confidence": plan.confidence_score,
-                        "source": cited_source,
-                        "post_mortem": plan.post_mortem_summary,
+                        "service_name": f"CPU Performance Guardian ({triage.culprit_process})",
+                        "target_url": "local://system-cpu-monitor",
+                        "error": f"Abnormal CPU Spike: {cpu_snap['overall_cpu']:.1f}% (PID {triage.culprit_pid}: {triage.culprit_process})",
+                        "culprit_pid": triage.culprit_pid,
+                        "culprit_process": triage.culprit_process,
+                        "root_cause": triage.root_cause,
+                        "action": triage.recommended_action,
+                        "confidence": triage.confidence_score,
+                        "source": cited_src,
+                        "post_mortem": triage.full_report,
                     }
+                    if cfg.get("auto_heal", True):
+                        repair_msg = repair_cpu_anomaly(triage.culprit_pid, triage.culprit_process)
+                        mttr = round(time.time() - detect_timers["cpu"], 2)
+                        db.log_incident(
+                            {
+                                "service_name": cpu_incident["service_name"],
+                                "target_url": "local://system-cpu-monitor",
+                                "error_summary": cpu_incident["error"],
+                                "root_cause": cpu_incident["root_cause"],
+                                "recommended_action": repair_msg,
+                                "confidence": cpu_incident["confidence"],
+                                "cited_source": cited_src,
+                                "mttr_seconds": mttr,
+                                "healing_mode": "Autonomous CPU Repair",
+                                "post_mortem": cpu_incident["post_mortem"],
+                            }
+                        )
+                        send_alert_webhook(
+                            cfg.get("webhook_url", ""),
+                            cpu_incident["service_name"],
+                            cpu_incident["error"],
+                            cpu_incident["root_cause"],
+                            repair_msg,
+                            mttr,
+                        )
+                        detect_timers.pop("cpu", None)
+                        print(f"✅ Autonomous CPU Repair Completed in {mttr}s: {repair_msg}")
+                    else:
+                        db.update_config({"status": "AWAITING_APPROVAL", "pending_incident": cpu_incident})
+                        print("✋ Abnormal CPU Fault Found! Full report generated. Waiting for user acceptance...")
 
-                if cfg.get("auto_heal", True) or cfg.get("approved_fix", False):
-                    print(f"⚡ Healing [{t_name}] via {diagnosis['action']}...")
-                    execute_remediation(target, process_down)
-                    mttr = round(time.time() - detect_timers[t_url], 2)
-                    mode_label = "Autonomous" if cfg.get("auto_heal", True) else "Human-Approved"
+            # --- STAGE B: Real-World URL & Local Microservice Probes ---
+            for target in targets:
+                t_url = target["url"]
+                t_name = target["name"]
+                is_local = bool(target.get("is_local_chaos"))
 
-                    db.log_incident({
-                        "service_name": t_name,
-                        "target_url": t_url,
-                        "error_summary": error_summary,
-                        "root_cause": diagnosis["root_cause"],
-                        "recommended_action": diagnosis["action"],
-                        "confidence": diagnosis["confidence"],
-                        "cited_source": diagnosis["source"],
-                        "mttr_seconds": mttr,
-                        "healing_mode": mode_label,
-                        "post_mortem": diagnosis["post_mortem"],
-                    })
+                process_down, error_summary, telemetry_logs = probe_real_world_url(t_url, is_local)
 
-                    send_alert_webhook(
-                        cfg.get("webhook_url", ""),
-                        t_name,
-                        error_summary,
-                        diagnosis["root_cause"],
-                        diagnosis["action"],
-                        mttr,
-                    )
+                if error_summary:
+                    any_incident_active = True
+                    if t_url not in detect_timers:
+                        detect_timers[t_url] = time.time()
 
-                    db.update_config({
-                        "status": "HEALTHY",
-                        "approved_fix": False,
-                        "pending_incident": None,
-                    })
-                    detect_timers.pop(t_url, None)
-                    print(f"✅ [{t_name}] Analyzed, Healed & Saved to Supabase in {mttr}s!")
+                    pending = cfg.get("pending_incident")
+                    if cfg.get("status") == "AWAITING_APPROVAL" and pending and pending.get("target_url") == t_url:
+                        diagnosis = pending
+                    else:
+                        print(f"🚨 Anomaly on [{t_name}]: {error_summary}")
+                        plan, cited_source = diagnose_with_gemini(t_name, t_url, error_summary, telemetry_logs)
+                        diagnosis = {
+                            "type": "ENDPOINT_ANOMALY",
+                            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "service_name": t_name,
+                            "target_url": t_url,
+                            "error": error_summary,
+                            "root_cause": plan.root_cause,
+                            "action": plan.recommended_action,
+                            "confidence": plan.confidence_score,
+                            "source": cited_source,
+                            "post_mortem": plan.post_mortem_summary,
+                        }
+
+                    if cfg.get("auto_heal", True) or cfg.get("approved_fix", False):
+                        print(f"⚡ Healing [{t_name}] via {diagnosis['action']}...")
+                        execute_remediation(target, process_down)
+                        mttr = round(time.time() - detect_timers[t_url], 2)
+                        mode_label = "Autonomous" if cfg.get("auto_heal", True) else "Human-Approved"
+
+                        db.log_incident(
+                            {
+                                "service_name": t_name,
+                                "target_url": t_url,
+                                "error_summary": error_summary,
+                                "root_cause": diagnosis["root_cause"],
+                                "recommended_action": diagnosis["action"],
+                                "confidence": diagnosis["confidence"],
+                                "cited_source": diagnosis["source"],
+                                "mttr_seconds": mttr,
+                                "healing_mode": mode_label,
+                                "post_mortem": diagnosis["post_mortem"],
+                            }
+                        )
+
+                        send_alert_webhook(
+                            cfg.get("webhook_url", ""),
+                            t_name,
+                            error_summary,
+                            diagnosis["root_cause"],
+                            diagnosis["action"],
+                            mttr,
+                        )
+
+                        db.update_config(
+                            {
+                                "status": "HEALTHY",
+                                "approved_fix": False,
+                                "pending_incident": None,
+                            }
+                        )
+                        detect_timers.pop(t_url, None)
+                        print(f"✅ [{t_name}] Analyzed, Healed & Saved to Supabase in {mttr}s!")
+                    else:
+                        db.update_config(
+                            {
+                                "status": "AWAITING_APPROVAL",
+                                "pending_incident": diagnosis,
+                            }
+                        )
+                        print(f"✋ Governance Hold on [{t_name}]: Waiting for human approval...")
                 else:
-                    db.update_config({
-                        "status": "AWAITING_APPROVAL",
-                        "pending_incident": diagnosis,
-                    })
-                    print(f"✋ Governance Hold on [{t_name}]: Waiting for human approval...")
-            else:
-                detect_timers.pop(t_url, None)
+                    detect_timers.pop(t_url, None)
 
-        if not any_incident_active and cfg.get("status") != "HEALTHY":
-            db.update_config({"status": "HEALTHY", "pending_incident": None})
+            if not any_incident_active and cfg.get("status") != "HEALTHY":
+                db.update_config({"status": "HEALTHY", "pending_incident": None})
+
+        except Exception as loop_err:
+            print(f"[Sentinel Loop Warning] {loop_err}")
 
         time.sleep(2.0)
 
