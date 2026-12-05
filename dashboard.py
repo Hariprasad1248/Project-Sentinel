@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from google import genai
 from google.genai import types
 import db
+import security_scanner
 
 LOCAL_CHAOS_BASE = "http://127.0.0.1:8000"
 STORE_ID = os.environ.get("STORE_ID", "fileSearchStores/sentinelenterprisesrearchiv-qp9qy7096vfk")
@@ -577,6 +578,7 @@ def ask_sentinel_copilot(question: str, depth: str, recent_incidents: list) -> s
         "devops", "cloud", "aws", "gcp", "render", "supabase", "sentinel", "fix",
         "troubleshoot", "debug", "rate", "limit", "circuit", "breaker", "scale",
         "microservice", "endpoint", "service", "port", "connection", "exception",
+        "vulnerability", "cve", "xss", "sqli", "injection", "csp", "hsts", "pdf", "csv",
     }
     q_words = set(question.lower().replace("?", "").replace(",", "").replace(".", "").split())
     if not (q_words & sre_keywords):
@@ -792,7 +794,7 @@ st.markdown(
             <span class="s-badge">✨ Gemini 3.5 Flash-Lite Engine</span>
             <span class="s-badge">📚 1.23M+ SRE Knowledge Records</span>
             <span class="s-badge">🗄️ Supabase PostgreSQL Cloud Sync</span>
-            <span class="s-badge">⚡ Autonomous Post-Mortem Generator</span>
+            <span class="s-badge">🔐 CSV / PDF / HTTPS Security Auditor</span>
         </div>
     </div>
     """,
@@ -987,6 +989,131 @@ def live_telemetry_section():
 
 
 live_telemetry_section()
+
+st.divider()
+
+# --- MULTI-FORMAT VULNERABILITY & SECURITY AUDITOR (HTTPS / CSV / PDF) ---
+st.markdown(
+    """
+    <div class="section-header">
+        <span>🔐 Multi-Target Vulnerability & Security Scanner</span>
+        <span class="section-pill">HTTPS • CSV • PDF AUDIT</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+scan_col_url, scan_col_file = st.columns(2)
+
+with scan_col_url:
+    with st.container(border=True):
+        st.markdown("#### 🌐 HTTPS Endpoint Security & Header Audit")
+        st.caption("Checks TLS version/expiry, HSTS, CSP, Clickjacking, CORS, Cookie flags, SSRF safety, and leaked secrets.")
+        audit_https_input = st.text_input(
+            "Target HTTPS URL",
+            placeholder="https://example.com or https://expired.badssl.com",
+            key="sec_https_input",
+        )
+        if st.button("🛡️ Scan HTTPS URL for Vulnerabilities", use_container_width=True, type="primary"):
+            if audit_https_input.strip():
+                with st.spinner("Running TLS, OWASP Header & Secret Exposure Audit..."):
+                    st.session_state["last_sec_scan"] = security_scanner.scan_https_vulnerabilities(audit_https_input)
+            else:
+                st.warning("Enter an `https://` URL to scan.")
+
+with scan_col_file:
+    with st.container(border=True):
+        st.markdown("#### 📄 CSV & PDF Document Vulnerability Audit")
+        st.caption("Detects CSV Formula Injection, SQLi/XSS payloads, embedded PDF JavaScript/OpenActions, secrets, and PII.")
+        uploaded_doc = st.file_uploader(
+            "Upload CSV or PDF File",
+            type=["csv", "pdf"],
+            key="sec_file_uploader",
+        )
+        if st.button("🔎 Scan Uploaded File for Vulnerabilities", use_container_width=True, type="primary"):
+            if uploaded_doc is not None:
+                raw_bytes = uploaded_doc.getvalue()
+                fname = uploaded_doc.name
+                with st.spinner(f"Auditing {fname} ({len(raw_bytes) / 1024:.1f} KB)..."):
+                    if fname.lower().endswith(".csv"):
+                        st.session_state["last_sec_scan"] = security_scanner.scan_csv_vulnerabilities(raw_bytes, fname)
+                    else:
+                        st.session_state["last_sec_scan"] = security_scanner.scan_pdf_vulnerabilities(raw_bytes, fname)
+            else:
+                st.warning("Upload a `.csv` or `.pdf` file first.")
+
+if "last_sec_scan" in st.session_state:
+    scan_res = st.session_state["last_sec_scan"]
+    if not scan_res.get("ok"):
+        st.error(f"🚫 {scan_res.get('error')}")
+    else:
+        rep = scan_res["report"]
+        sev = rep.overall_severity.upper()
+        sev_icon = "🔴" if sev in {"CRITICAL", "HIGH"} else ("🟡" if sev == "MEDIUM" else "🟢")
+
+        with st.container(border=True):
+            s_m1, s_m2, s_m3, s_m4 = st.columns(4)
+            s_m1.metric("Target Audited", f"{scan_res['type']}")
+            s_m2.metric("Overall Severity", f"{sev_icon} {sev}")
+            s_m3.metric("Risk Score", f"{rep.risk_score} / 100")
+            s_m4.metric("Findings Detected", f"{scan_res['findings_count']}")
+
+            st.caption(f"📡 **Telemetry:** {scan_res['telemetry']}")
+            st.markdown(f"**Executive Security Summary:** {rep.executive_summary}")
+
+            st.markdown("**Detailed Vulnerability Findings:**")
+            st.markdown(rep.findings_breakdown)
+
+            st.markdown("**Recommended Hardening & Remediation:**")
+            st.markdown(rep.remediation_steps)
+
+            if scan_res.get("extracted_urls"):
+                with st.expander(f"🔗 Embedded URLs Extracted from PDF ({len(scan_res['extracted_urls'])})"):
+                    for u in scan_res["extracted_urls"]:
+                        st.code(u)
+
+            act_c1, act_c2 = st.columns(2)
+            with act_c1:
+                sec_md = f"""# Project Sentinel Security Vulnerability Report
+- **Target:** `{scan_res['target']}` ({scan_res['type']})
+- **Overall Severity:** {sev} (Risk Score: {rep.risk_score}/100)
+- **Telemetry:** {scan_res['telemetry']}
+
+## Executive Summary
+{rep.executive_summary}
+
+## Findings Breakdown
+{rep.findings_breakdown}
+
+## Remediation & Hardening Steps
+{rep.remediation_steps}
+"""
+                st.download_button(
+                    label="📥 Download Security Audit Report (.md)",
+                    data=sec_md,
+                    file_name="sentinel_security_audit.md",
+                    mime="text/markdown",
+                    use_container_width=True,
+                )
+            with act_c2:
+                if scan_res["findings_count"] > 0:
+                    if st.button("🗄️ Log Findings to Supabase Audit Trail", use_container_width=True):
+                        db.log_incident(
+                            {
+                                "service_name": f"Security Audit ({scan_res['type']})",
+                                "target_url": str(scan_res["target"])[:200],
+                                "error_summary": f"{sev} Security Exposure ({scan_res['findings_count']} findings, Risk {rep.risk_score}/100)",
+                                "root_cause": rep.executive_summary,
+                                "recommended_action": "APPLY_SECURITY_HARDENING",
+                                "confidence": 96,
+                                "cited_source": "enterprise_sre_security_audit.json",
+                                "mttr_seconds": 1.2,
+                                "healing_mode": "Security Vulnerability Scan",
+                                "post_mortem": f"{rep.findings_breakdown}\n\n**Remediation:**\n{rep.remediation_steps}",
+                            }
+                        )
+                        st.toast("Security audit logged to Supabase!", icon="🗄️")
+                        st.rerun()
 
 st.divider()
 
