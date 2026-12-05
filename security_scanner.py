@@ -149,7 +149,7 @@ def scan_https_vulnerabilities(raw_url: str) -> dict:
     if parsed.scheme == "https" and parsed.hostname:
         try:
             ctx = ssl.create_default_context()
-            with socket.create_connection((parsed.hostname, parsed.port or 443), timeout=6) as sock:
+            with socket.create_connection((parsed.hostname, parsed.port or 443), timeout=5) as sock:
                 with ctx.wrap_socket(sock, server_hostname=parsed.hostname) as ssock:
                     cert = ssock.getpeercert()
                     tls_ver = ssock.version() or "Unknown TLS"
@@ -175,8 +175,8 @@ def scan_https_vulnerabilities(raw_url: str) -> dict:
     try:
         res = requests.get(
             clean,
-            headers={"User-Agent": "ProjectSentinel-SecAudit/3.0"},
-            timeout=10,
+            headers={"User-Agent": "ProjectSentinel-SecAudit/3.1"},
+            timeout=8,
             allow_redirects=True,
         )
         latency_ms = round((time.perf_counter() - t0) * 1000, 1)
@@ -237,8 +237,14 @@ def scan_csv_vulnerabilities(file_bytes: bytes, filename: str, max_rows: int = 2
     stats = {"rows_scanned": 0, "columns": 0, "formula_injections": 0, "secrets": 0, "injections": 0, "pii": 0}
 
     try:
-        text_stream = io.TextIOWrapper(io.BytesIO(file_bytes), encoding="utf-8", errors="replace", newline="")
-        reader = csv.reader(text_stream)
+        decoded = file_bytes.decode("utf-8-sig", errors="replace")
+        sample = decoded[:4096]
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        except csv.Error:
+            dialect = csv.excel
+
+        reader = csv.reader(io.StringIO(decoded), dialect)
         headers = next(reader, [])
         stats["columns"] = len(headers)
 
@@ -303,14 +309,6 @@ def scan_pdf_vulnerabilities(file_bytes: bytes, filename: str, max_pages: int = 
     extracted_urls = set()
 
     try:
-        reader = PdfReader(io.BytesIO(file_bytes))
-        total_pages = len(reader.pages)
-        meta = reader.metadata or {}
-
-        for meta_key in ("/Author", "/Creator", "/Producer"):
-            if meta.get(meta_key):
-                findings.append(f"LOW [Metadata {meta_key}]: Discloses internal authoring tool/identity (`{str(meta.get(meta_key))[:80]}`).")
-
         raw_sample = file_bytes[:400000].decode("latin-1", errors="ignore")
         dangerous_pdf_tags = {
             "/JavaScript": "CRITICAL: Embedded JavaScript (/JavaScript) found inside PDF object tree.",
@@ -324,20 +322,34 @@ def scan_pdf_vulnerabilities(file_bytes: bytes, filename: str, max_pages: int = 
             if tag in raw_sample:
                 findings.append(alert)
 
-        pages_to_scan = min(total_pages, max_pages)
-        for p_idx in range(pages_to_scan):
-            page_text = reader.pages[p_idx].extract_text() or ""
-            for label, pat in SECRET_PATTERNS:
-                if pat.search(page_text):
-                    findings.append(f"CRITICAL [Page {p_idx + 1}]: Exposed {label} found in document text.")
-            for u in URL_EXTRACTOR.findall(page_text):
-                extracted_urls.add(u)
-                if u.startswith("http://"):
-                    findings.append(f"MEDIUM [Page {p_idx + 1}]: Insecure cleartext HTTP link embedded (`{u[:70]}`).")
+        reader = PdfReader(io.BytesIO(file_bytes), strict=False)
+        if reader.is_encrypted:
+            findings.append("MEDIUM: PDF is password-encrypted; content text extraction restricted.")
+            total_pages = 0
+            pages_to_scan = 0
+        else:
+            total_pages = len(reader.pages)
+            meta = reader.metadata or {}
+            for meta_key in ("/Author", "/Creator", "/Producer"):
+                if meta.get(meta_key):
+                    findings.append(
+                        f"LOW [Metadata {meta_key}]: Discloses internal authoring tool/identity (`{str(meta.get(meta_key))[:80]}`)."
+                    )
+
+            pages_to_scan = min(total_pages, max_pages)
+            for p_idx in range(pages_to_scan):
+                page_text = reader.pages[p_idx].extract_text() or ""
+                for label, pat in SECRET_PATTERNS:
+                    if pat.search(page_text):
+                        findings.append(f"CRITICAL [Page {p_idx + 1}]: Exposed {label} found in document text.")
+                for u in URL_EXTRACTOR.findall(page_text):
+                    extracted_urls.add(u)
+                    if u.startswith("http://"):
+                        findings.append(f"MEDIUM [Page {p_idx + 1}]: Insecure cleartext HTTP link embedded (`{u[:70]}`).")
 
         telemetry = (
             f"File: {filename} | Pages Scanned: {pages_to_scan}/{total_pages} | "
-            f"Embedded Links Found: {len(extracted_urls)} | Metadata Keys: {len(meta)}"
+            f"Embedded Links Found: {len(extracted_urls)}"
         )
         report = _synthesize_security_report(filename, "PDF Document", findings, telemetry)
         return {
