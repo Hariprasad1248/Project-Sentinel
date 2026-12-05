@@ -1,4 +1,5 @@
 import os
+import time
 import requests
 import streamlit as st
 from google import genai
@@ -145,7 +146,6 @@ st.title("🛡️ Project Sentinel — Autonomous SRE Command Center")
 st.caption("Google Gemini 3.5 Flash-Lite • 1 GB SRE File Search RAG (1.23M+ Records) • Supabase PostgreSQL Persistence")
 
 # --- LIVE AUTO-REFRESHING TELEMETRY FRAGMENT (DOES NOT INTERRUPT CHAT) ---
-@st.fragment(run_every="3s")
 def live_telemetry_section():
     live_cfg = db.get_config()
     live_targets = db.get_targets()
@@ -282,3 +282,8 @@ if user_prompt := st.chat_input("Ask about an incident or error (e.g., How do I 
                 formatted_reply = f"**[{answer_level} Level]**\n\n{reply}"
                 st.markdown(formatted_reply)
     st.session_state["chat_messages"].append({"role": "assistant", "content": formatted_reply})
+
+st.session_state["chat_messages"].append({"role": "assistant", "content": formatted_reply})
+
+time.sleep(3)
+st.rerun()
