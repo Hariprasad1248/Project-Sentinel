@@ -18,122 +18,147 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- EXECUTIVE LIGHT THEME & DECORATIVE CSS ---
+# --- VIBRANT COLOURFUL LIGHT THEME & INNOVATIVE UI CSS ---
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
 :root {
-    --bg-main: #F4F7FB;
-    --bg-card: #FFFFFF;
-    --bg-sidebar: #FFFFFF;
     --text-primary: #0F172A;
-    --text-secondary: #475569;
+    --text-secondary: #334155;
     --text-muted: #64748B;
-    --accent-indigo: #4F46E5;
-    --accent-blue: #0284C7;
-    --accent-emerald: #059669;
-    --accent-amber: #D97706;
-    --accent-rose: #E11D48;
-    --border-light: #E2E8F0;
-    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
-    --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px -2px rgba(15, 23, 42, 0.03);
+    --indigo: #4F46E5;
+    --violet: #7C3AED;
+    --cyan: #0891B2;
+    --emerald: #059669;
+    --amber: #D97706;
+    --rose: #E11D48;
 }
 
-/* Global App Background & Typography */
+/* Multi-Spectrum Pastel Aurora Canvas */
 .stApp {
-    background: radial-gradient(circle at 12% 0%, #EEF2FF 0%, #F4F7FB 38%, #F8FAFC 100%) !important;
+    background:
+        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.16) 0px, transparent 48%),
+        radial-gradient(at 98% 4%, rgba(6, 182, 212, 0.16) 0px, transparent 45%),
+        radial-gradient(at 85% 92%, rgba(244, 63, 94, 0.10) 0px, transparent 45%),
+        radial-gradient(at 8% 88%, rgba(16, 185, 129, 0.12) 0px, transparent 45%),
+        linear-gradient(180deg, #F5F7FF 0%, #F0F9FF 50%, #F8FAFC 100%) !important;
     color: var(--text-primary) !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 header[data-testid="stHeader"] {
-    background: rgba(244, 247, 251, 0.85) !important;
-    backdrop-filter: blur(10px);
+    background: rgba(245, 247, 255, 0.72) !important;
+    backdrop-filter: blur(12px);
 }
 
-/* Sidebar Styling */
+/* Vibrant Tinted Sidebar */
 section[data-testid="stSidebar"] {
-    background-color: var(--bg-sidebar) !important;
-    border-right: 1px solid var(--border-light) !important;
-    box-shadow: 4px 0 20px rgba(15, 23, 42, 0.02);
+    background: linear-gradient(180deg, #EEF2FF 0%, #F5F3FF 38%, #ECFEFF 75%, #F0FDF4 100%) !important;
+    border-right: 1px solid rgba(99, 102, 241, 0.22) !important;
+    box-shadow: 6px 0 28px rgba(79, 70, 229, 0.06);
 }
 
 section[data-testid="stSidebar"] * {
-    color: var(--text-primary);
+    color: #0F172A;
 }
 
-/* Force light clean inputs, expanders, and buttons */
+/* Inputs & Selectors */
 .stTextInput input, .stSelectbox div[data-baseweb="select"] > div {
-    background-color: #F8FAFC !important;
+    background: rgba(255, 255, 255, 0.92) !important;
     color: #0F172A !important;
-    border: 1px solid #CBD5E1 !important;
-    border-radius: 10px !important;
+    border: 1.5px solid #C7D2FE !important;
+    border-radius: 12px !important;
 }
 
 .stTextInput input:focus {
-    border-color: var(--accent-indigo) !important;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+    border-color: #6366F1 !important;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18) !important;
 }
 
+/* Colorful Incident Expanders */
 div[data-testid="stExpander"] {
-    background-color: #FFFFFF !important;
-    border: 1px solid #E2E8F0 !important;
-    border-radius: 14px !important;
-    box-shadow: var(--shadow-sm) !important;
-    margin-bottom: 0.65rem !important;
-    overflow: hidden;
+    background: linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(238,242,255,0.75) 100%) !important;
+    border: 1.5px solid #C7D2FE !important;
+    border-left: 5px solid #10B981 !important;
+    border-radius: 16px !important;
+    box-shadow: 0 6px 20px rgba(79, 70, 229, 0.06) !important;
+    margin-bottom: 0.75rem !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+div[data-testid="stExpander"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(79, 70, 229, 0.11) !important;
 }
 
 div[data-testid="stExpander"] summary {
-    font-weight: 600 !important;
+    font-weight: 700 !important;
     color: #0F172A !important;
-    padding: 0.75rem 1rem !important;
+    padding: 0.8rem 1.05rem !important;
 }
 
-/* Buttons */
+/* Colorful Interactive Buttons */
 .stButton > button {
-    border-radius: 10px !important;
-    font-weight: 600 !important;
-    border: 1px solid #E2E8F0 !important;
-    background-color: #FFFFFF !important;
-    color: #1E293B !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
-    transition: all 0.18s ease !important;
+    border-radius: 12px !important;
+    font-weight: 700 !important;
+    border: 1.5px solid #C7D2FE !important;
+    background: linear-gradient(135deg, #FFFFFF 0%, #EEF2FF 100%) !important;
+    color: #312E81 !important;
+    box-shadow: 0 3px 10px rgba(79, 70, 229, 0.08) !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .stButton > button:hover {
-    border-color: #4F46E5 !important;
-    color: #4F46E5 !important;
-    background-color: #EEF2FF !important;
-    transform: translateY(-1px);
+    background: linear-gradient(135deg, #4F46E5 0%, #06B6D4 100%) !important;
+    color: #FFFFFF !important;
+    border-color: transparent !important;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.25) !important;
 }
 
 .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #4F46E5 0%, #2563EB 100%) !important;
+    background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 50%, #EC4899 100%) !important;
     color: #FFFFFF !important;
     border: none !important;
-    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25) !important;
+    box-shadow: 0 6px 18px rgba(124, 58, 237, 0.28) !important;
 }
 
 .stDownloadButton > button {
-    background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%) !important;
+    background: linear-gradient(135deg, #059669 0%, #0891B2 100%) !important;
     color: #FFFFFF !important;
     border: none !important;
-    border-radius: 10px !important;
-    font-weight: 600 !important;
+    border-radius: 12px !important;
+    font-weight: 700 !important;
+    box-shadow: 0 4px 14px rgba(5, 150, 105, 0.25) !important;
 }
 
-/* Hero Header Banner */
+/* Vibrant Gradient Hero Banner */
 .sentinel-hero {
-    background: linear-gradient(125deg, #FFFFFF 0%, #EEF2FF 55%, #E0F2FE 100%);
-    border: 1px solid #E2E8F0;
-    border-left: 6px solid #4F46E5;
-    border-radius: 18px;
-    padding: 1.4rem 1.75rem;
+    background: linear-gradient(125deg, #312E81 0%, #4F46E5 35%, #0284C7 72%, #0D9488 100%);
+    border-radius: 22px;
+    padding: 1.65rem 2rem;
     margin-bottom: 1.25rem;
-    box-shadow: var(--shadow-md);
+    box-shadow: 0 16px 36px -8px rgba(79, 70, 229, 0.32);
+    color: #FFFFFF;
+    position: relative;
+    overflow: hidden;
+}
+
+.sentinel-hero::after {
+    content: "";
+    position: absolute;
+    top: -45%;
+    right: -10%;
+    width: 340px;
+    height: 340px;
+    background: radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.sentinel-hero-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -142,74 +167,124 @@ div[data-testid="stExpander"] summary {
 }
 
 .sentinel-hero-title {
-    font-size: 1.75rem;
+    font-size: 1.85rem;
     font-weight: 800;
-    color: #0F172A;
+    color: #FFFFFF;
     letter-spacing: -0.025em;
     margin: 0;
-    line-height: 1.2;
+    text-shadow: 0 2px 10px rgba(15, 23, 42, 0.2);
 }
 
 .sentinel-hero-sub {
-    font-size: 0.92rem;
-    color: #475569;
+    font-size: 0.95rem;
+    color: #E0E7FF;
     margin-top: 0.35rem;
     font-weight: 500;
 }
 
+.live-pulse-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    padding: 0.45rem 0.95rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #FFFFFF;
+    letter-spacing: 0.04em;
+}
+
+.pulse-dot {
+    width: 10px;
+    height: 10px;
+    background: #34D399;
+    border-radius: 50%;
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.8);
+    animation: pulse-ring 1.8s infinite;
+}
+
+@keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.85); }
+    70% { box-shadow: 0 0 0 9px rgba(52, 211, 153, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
 .sentinel-badges {
     display: flex;
-    gap: 0.5rem;
+    gap: 0.55rem;
     flex-wrap: wrap;
-    margin-top: 0.65rem;
+    margin-top: 0.9rem;
 }
 
 .s-badge {
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid #CBD5E1;
-    color: #334155;
-    font-size: 0.76rem;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    color: #FFFFFF;
+    font-size: 0.78rem;
     font-weight: 600;
-    padding: 0.24rem 0.65rem;
+    padding: 0.28rem 0.75rem;
     border-radius: 999px;
 }
 
-/* KPI Cards */
+/* Signature Multi-Color KPI Cards */
 .kpi-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 16px;
-    padding: 1.1rem 1.25rem;
-    box-shadow: var(--shadow-sm);
+    border-radius: 18px;
+    padding: 1.2rem 1.35rem;
     position: relative;
     overflow: hidden;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition: transform 0.22s ease, box-shadow 0.22s ease;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
 }
 
 .kpi-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
+    transform: translateY(-4px);
+    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.11);
 }
 
-.kpi-top-bar {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 4px;
+.kpi-emerald {
+    background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
+    border: 1.5px solid #6EE7B7;
+}
+
+.kpi-amber {
+    background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+    border: 1.5px solid #FCD34D;
+}
+
+.kpi-rose {
+    background: linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%);
+    border: 1.5px solid #FDA4AF;
+}
+
+.kpi-indigo {
+    background: linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%);
+    border: 1.5px solid #A5B4FC;
+}
+
+.kpi-cyan {
+    background: linear-gradient(135deg, #ECFEFF 0%, #CFFAFE 100%);
+    border: 1.5px solid #67E8F9;
+}
+
+.kpi-violet {
+    background: linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%);
+    border: 1.5px solid #C4B5FD;
 }
 
 .kpi-label {
-    font-size: 0.78rem;
-    font-weight: 700;
+    font-size: 0.76rem;
+    font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #64748B;
+    letter-spacing: 0.06em;
+    color: #334155;
     margin-bottom: 0.35rem;
 }
 
 .kpi-value {
-    font-size: 1.55rem;
+    font-size: 1.62rem;
     font-weight: 800;
     color: #0F172A;
     letter-spacing: -0.02em;
@@ -217,68 +292,144 @@ div[data-testid="stExpander"] summary {
 }
 
 .kpi-sub {
-    font-size: 0.8rem;
-    font-weight: 600;
-    margin-top: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin-top: 0.5rem;
     display: inline-block;
-    padding: 0.15rem 0.55rem;
+    padding: 0.2rem 0.65rem;
     border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85);
+    color: #1E293B;
+}
+
+/* Innovative Live Self-Healing Pipeline Bar */
+.pipeline-box {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1.5px solid #C7D2FE;
+    border-radius: 18px;
+    padding: 1rem 1.35rem;
+    margin: 1rem 0 1.2rem 0;
+    box-shadow: 0 6px 20px rgba(79, 70, 229, 0.06);
+}
+
+.pipeline-title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #4F46E5;
+    margin-bottom: 0.7rem;
+}
+
+.pipeline-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.75rem;
+}
+
+.pipe-step {
+    border-radius: 12px;
+    padding: 0.65rem 0.85rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1.5px solid #E2E8F0;
+    background: #F8FAFC;
+    color: #475569;
+}
+
+.pipe-active-blue {
+    background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
+    border-color: #60A5FA;
+    color: #1D4ED8;
+}
+
+.pipe-active-amber {
+    background: linear-gradient(135deg, #FFFBEB 0%, #FDE68A 100%);
+    border-color: #F59E0B;
+    color: #92400E;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+}
+
+.pipe-active-emerald {
+    background: linear-gradient(135deg, #ECFDF5 0%, #A7F3D0 100%);
+    border-color: #10B981;
+    color: #065F46;
 }
 
 /* Section Headers */
 .section-header {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    font-size: 1.2rem;
-    font-weight: 700;
+    gap: 0.65rem;
+    font-size: 1.25rem;
+    font-weight: 800;
     color: #0F172A;
-    margin: 0.4rem 0 0.75rem 0;
+    margin: 0.35rem 0 0.85rem 0;
 }
 
 .section-pill {
-    background: #EEF2FF;
-    color: #4F46E5;
+    background: linear-gradient(135deg, #4F46E5 0%, #06B6D4 100%);
+    color: #FFFFFF;
     font-size: 0.72rem;
     font-weight: 700;
-    padding: 0.2rem 0.6rem;
+    padding: 0.24rem 0.7rem;
     border-radius: 999px;
-    border: 1px solid #C7D2FE;
+    letter-spacing: 0.04em;
 }
 
-/* Sidebar Brand Box */
+/* Sidebar Brand & Endpoint Chips */
 .sidebar-brand {
-    background: linear-gradient(135deg, #EEF2FF 0%, #F0F9FF 100%);
-    border: 1px solid #C7D2FE;
-    border-radius: 14px;
-    padding: 0.9rem 1rem;
-    margin-bottom: 0.75rem;
+    background: linear-gradient(135deg, #4F46E5 0%, #0284C7 100%);
+    border-radius: 16px;
+    padding: 1rem 1.1rem;
+    margin-bottom: 0.85rem;
+    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.22);
 }
 
 .service-chip {
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    padding: 0.55rem 0.75rem;
-    margin-bottom: 0.45rem;
+    background: linear-gradient(135deg, #FFFFFF 0%, #F0F9FF 100%);
+    border: 1.5px solid #BAE6FD;
+    border-left: 4px solid #0284C7;
+    border-radius: 12px;
+    padding: 0.6rem 0.8rem;
+    margin-bottom: 0.5rem;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.06);
 }
 
-/* Chat Styling */
+/* Copilot Banner & Chat Messages */
+.copilot-banner {
+    background: linear-gradient(120deg, #EEF2FF 0%, #F5F3FF 50%, #ECFEFF 100%);
+    border: 1.5px solid #C7D2FE;
+    border-radius: 16px;
+    padding: 0.85rem 1.15rem;
+    margin-bottom: 0.75rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
 div[data-testid="stChatMessage"] {
-    background-color: #FFFFFF !important;
-    border: 1px solid #E2E8F0 !important;
-    border-radius: 14px !important;
-    padding: 0.8rem 1rem !important;
-    box-shadow: var(--shadow-sm) !important;
-    margin-bottom: 0.55rem !important;
+    background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFC 100%) !important;
+    border: 1.5px solid #E0E7FF !important;
+    border-radius: 16px !important;
+    padding: 0.85rem 1.05rem !important;
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.05) !important;
+    margin-bottom: 0.6rem !important;
 }
 
 code {
     font-family: 'JetBrains Mono', monospace !important;
-    background-color: #F1F5F9 !important;
-    color: #4338CA !important;
-    padding: 0.15rem 0.4rem !important;
+    background: linear-gradient(135deg, #EEF2FF 0%, #E0F2FE 100%) !important;
+    color: #3730A3 !important;
+    padding: 0.18rem 0.45rem !important;
     border-radius: 6px !important;
+    font-weight: 600 !important;
 }
 </style>
 """,
@@ -359,8 +510,8 @@ with st.sidebar:
     st.markdown(
         """
         <div class="sidebar-brand">
-            <div style="font-size:1.15rem; font-weight:800; color:#0F172A;">🛡️ Sentinel Control Plane</div>
-            <div style="font-size:0.78rem; color:#475569; margin-top:2px;">Supabase-Backed Autonomous AIOps</div>
+            <div style="font-size:1.18rem; font-weight:800; color:#FFFFFF;">🛡️ Sentinel Control Plane</div>
+            <div style="font-size:0.78rem; color:#E0E7FF; margin-top:3px;">Autonomous AIOps & Chaos Studio</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -373,9 +524,9 @@ with st.sidebar:
         st.rerun()
 
     if auto_heal:
-        st.success("🟢 **Fully Autonomous** (Zero-touch recovery)")
+        st.success("🟢 **Autonomous Mode** — Zero-touch self-healing")
     else:
-        st.warning("🟡 **Human-in-the-Loop** (Approval gated)")
+        st.warning("🟡 **Governance Gate** — Pauses for human approval")
 
     with st.expander("🔔 On-Call Alert Webhook"):
         hook_input = st.text_input(
@@ -398,7 +549,7 @@ with st.sidebar:
             f"""
             <div class="service-chip">
                 <div style="font-weight:700; font-size:0.84rem; color:#0F172A;">🟢 {safe_name}</div>
-                <div style="font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:#475569; word-break:break-all;">{safe_url}</div>
+                <div style="font-family:'JetBrains Mono',monospace; font-size:0.71rem; color:#0369A1; word-break:break-all;">{safe_url}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -421,7 +572,7 @@ with st.sidebar:
     st.divider()
 
     st.markdown("#### 💥 Chaos Fault Injector")
-    st.caption("Simulate production outages on local Payment API:")
+    st.caption("Trigger realistic production failures:")
 
     if st.button("💾 Memory Leak (HTTP 500 OOM)", use_container_width=True):
         try:
@@ -457,19 +608,25 @@ with st.sidebar:
         db.update_config({"pending_incident": None, "status": "HEALTHY"})
         st.rerun()
 
-# --- DECORATIVE HERO HEADER ---
+# --- VIBRANT AURORA HERO HEADER ---
 st.markdown(
     """
     <div class="sentinel-hero">
-        <div>
-            <div class="sentinel-hero-title">🛡️ Project Sentinel — Autonomous SRE Command Center</div>
-            <div class="sentinel-hero-sub">Real-Time Anomaly Detection, Grounded Root-Cause Reasoning & Self-Healing Orchestration</div>
-            <div class="sentinel-badges">
-                <span class="s-badge">✨ Gemini 3.5 Flash-Lite</span>
-                <span class="s-badge">📚 1.23M+ SRE Archive Records</span>
-                <span class="s-badge">🗄️ Supabase PostgreSQL Sync</span>
-                <span class="s-badge">⚡ Zero-Touch Remediation</span>
+        <div class="sentinel-hero-top">
+            <div>
+                <div class="sentinel-hero-title">🛡️ Project Sentinel — Autonomous SRE Command Center</div>
+                <div class="sentinel-hero-sub">AI-Powered Anomaly Detection, Grounded Root-Cause Reasoning & Zero-Touch Self-Healing</div>
             </div>
+            <div class="live-pulse-pill">
+                <span class="pulse-dot"></span>
+                <span>SENTINEL AGENT ONLINE</span>
+            </div>
+        </div>
+        <div class="sentinel-badges">
+            <span class="s-badge">✨ Gemini 3.5 Flash-Lite Engine</span>
+            <span class="s-badge">📚 1.23M+ SRE Knowledge Records</span>
+            <span class="s-badge">🗄️ Supabase PostgreSQL Cloud Sync</span>
+            <span class="s-badge">⚡ Autonomous Post-Mortem Generator</span>
         </div>
     </div>
     """,
@@ -477,7 +634,7 @@ st.markdown(
 )
 
 
-# --- LIVE TELEMETRY SECTION ---
+# --- LIVE TELEMETRY & PIPELINE SECTION ---
 def live_telemetry_section():
     live_cfg = db.get_config()
     live_targets = db.get_targets()
@@ -493,33 +650,24 @@ def live_telemetry_section():
     if status == "HEALTHY":
         status_label = "ALL HEALTHY"
         status_dot = "🟢"
-        status_bar = "#10B981"
-        status_pill_bg = "#ECFDF5"
-        status_pill_fg = "#047857"
+        health_card_cls = "kpi-emerald"
     elif status == "AWAITING_APPROVAL":
         status_label = "APPROVAL GATED"
         status_dot = "🟡"
-        status_bar = "#F59E0B"
-        status_pill_bg = "#FFFBEB"
-        status_pill_fg = "#B45309"
+        health_card_cls = "kpi-amber"
     else:
         status_label = "INCIDENT ACTIVE"
         status_dot = "🔴"
-        status_bar = "#EF4444"
-        status_pill_bg = "#FEF2F2"
-        status_pill_fg = "#B91C1C"
+        health_card_cls = "kpi-rose"
 
     col1, col2, col3, col4 = st.columns(4)
     with col1:
         st.markdown(
             f"""
-            <div class="kpi-card">
-                <div class="kpi-top-bar" style="background:{status_bar};"></div>
+            <div class="kpi-card {health_card_cls}">
                 <div class="kpi-label">Fleet Health Status</div>
                 <div class="kpi-value">{status_dot} {status_label}</div>
-                <span class="kpi-sub" style="background:{status_pill_bg}; color:{status_pill_fg};">
-                    {len(live_targets)} Active Endpoints
-                </span>
+                <span class="kpi-sub">🌐 {len(live_targets)} Active Endpoints</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -528,13 +676,10 @@ def live_telemetry_section():
         mttr_val = f"{avg_mttr}s" if incidents else "Standby"
         st.markdown(
             f"""
-            <div class="kpi-card">
-                <div class="kpi-top-bar" style="background:#4F46E5;"></div>
+            <div class="kpi-card kpi-indigo">
                 <div class="kpi-label">Mean Time to Recovery</div>
                 <div class="kpi-value">⚡ {mttr_val}</div>
-                <span class="kpi-sub" style="background:#EEF2FF; color:#4338CA;">
-                    Autonomous SLA Target &lt; 10s
-                </span>
+                <span class="kpi-sub">🎯 Autonomous SLA &lt; 10s</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -542,13 +687,10 @@ def live_telemetry_section():
     with col3:
         st.markdown(
             """
-            <div class="kpi-card">
-                <div class="kpi-top-bar" style="background:#0284C7;"></div>
+            <div class="kpi-card kpi-cyan">
                 <div class="kpi-label">Gemini File Search RAG</div>
                 <div class="kpi-value">📚 1.23M Records</div>
-                <span class="kpi-sub" style="background:#F0F9FF; color:#0369A1;">
-                    25 Indexed Cloud Archives
-                </span>
+                <span class="kpi-sub">☁️ 25 Enterprise Archives</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -556,19 +698,35 @@ def live_telemetry_section():
     with col4:
         st.markdown(
             f"""
-            <div class="kpi-card">
-                <div class="kpi-top-bar" style="background:#7C3AED;"></div>
+            <div class="kpi-card kpi-violet">
                 <div class="kpi-label">Supabase Audit Trail</div>
                 <div class="kpi-value">✅ {len(incidents)} Resolved</div>
-                <span class="kpi-sub" style="background:#F5F3FF; color:#6D28D9;">
-                    PostgreSQL Cloud Synced
-                </span>
+                <span class="kpi-sub">🗄️ PostgreSQL Synced</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    st.write("")
+    # --- INNOVATIVE AUTONOMOUS PIPELINE VISUALIZER ---
+    s1_cls = "pipe-active-blue"
+    s2_cls = "pipe-active-amber" if status != "HEALTHY" else "pipe-active-emerald"
+    s3_cls = "pipe-active-amber" if status == "AWAITING_APPROVAL" else ("pipe-active-emerald" if incidents else "pipe-active-blue")
+    s4_cls = "pipe-active-amber" if status == "AWAITING_APPROVAL" else "pipe-active-emerald"
+
+    st.markdown(
+        f"""
+        <div class="pipeline-box">
+            <div class="pipeline-title">🔄 Live Autonomous AIOps Healing Pipeline</div>
+            <div class="pipeline-grid">
+                <div class="pipe-step {s1_cls}">1️⃣ Continuous HTTP Telemetry Probe</div>
+                <div class="pipe-step {s2_cls}">2️⃣ Fault & Latency Anomaly Guard</div>
+                <div class="pipe-step {s3_cls}">3️⃣ Gemini 1.23M RAG Root-Cause AI</div>
+                <div class="pipe-step {s4_cls}">4️⃣ Auto-Heal & Supabase Post-Mortem</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     if status == "AWAITING_APPROVAL" and live_cfg.get("pending_incident"):
         pending = live_cfg["pending_incident"]
@@ -600,7 +758,7 @@ def live_telemetry_section():
 
     if not incidents:
         st.info(
-            "✅ All monitored endpoints nominal. Inject a chaos fault from the sidebar (or register a failing URL) to watch Sentinel diagnose, heal, and log an executive post-mortem."
+            "✅ All monitored endpoints nominal. Trigger a chaos fault from the left sidebar (or add a failing endpoint URL) to watch Sentinel diagnose, heal, and log a post-mortem."
         )
     else:
         for idx, inc in enumerate(incidents[:5]):
@@ -661,12 +819,20 @@ live_telemetry_section()
 
 st.divider()
 
-# --- MINI SRE TROUBLESHOOTING CHATBOT (BASIC / MEDIUM / ADVANCED) ---
+# --- COLOURFUL SRE TROUBLESHOOTING COPILOT (BASIC / MEDIUM / ADVANCED) ---
 st.markdown(
     """
     <div class="section-header">
         <span>💬 Sentinel SRE Troubleshooting Copilot</span>
         <span class="section-pill">1.23M RAG GROUNDED</span>
+    </div>
+    <div class="copilot-banner">
+        <div style="font-size:0.86rem; font-weight:600; color:#1E1B4B;">
+            🎯 <b>Adaptive Technical Depth:</b> Choose <b>Basic</b> (plain summary), <b>Medium</b> (SRE runbook steps), or <b>Advanced</b> (kernel/DB internals).
+        </div>
+        <div style="font-size:0.76rem; font-weight:700; color:#4F46E5;">
+            🛡️ Domain-Guarded AI
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -679,7 +845,6 @@ with head_col:
         options=["Basic", "Medium", "Advanced"],
         index=1,
         horizontal=True,
-        help="Basic: plain summary | Medium: practical SRE steps | Advanced: deep kernel/infra internals & tuning",
     )
 with clear_col:
     st.write("")
@@ -687,11 +852,23 @@ with clear_col:
         st.session_state["chat_messages"] = []
         st.rerun()
 
+# One-click quick troubleshooting prompt chips
+q1, q2, q3, q4 = st.columns(4)
+quick_prompt = None
+if q1.button("🗄️ Fix HTTP 503 DB Pool", use_container_width=True):
+    quick_prompt = "How do I diagnose and fix HTTP 503 PostgreSQL connection pool exhaustion?"
+if q2.button("💾 Mitigate Python OOM 500", use_container_width=True):
+    quick_prompt = "What causes Python heap OutOfMemoryError 500 crashes and how do we prevent them?"
+if q3.button("🌐 Handle 429 Rate Storm", use_container_width=True):
+    quick_prompt = "Best SRE patterns to recover from upstream payment gateway HTTP 429 rate-limit storms?"
+if q4.button("🔐 Prevent SSL Drift 502", use_container_width=True):
+    quick_prompt = "How do we automate mTLS/SSL certificate rotation to prevent HTTP 502 outages?"
+
 if "chat_messages" not in st.session_state:
     st.session_state["chat_messages"] = [
         {
             "role": "assistant",
-            "content": "Welcome to **Sentinel Copilot**. Ask any infrastructure, database, API, or outage troubleshooting question—choose **Basic**, **Medium**, or **Advanced** above to tailor technical depth.",
+            "content": "Welcome to **Sentinel Copilot**! Click a quick scenario above or type any infrastructure, database, API, or outage question below.",
         }
     ]
 
@@ -701,14 +878,17 @@ with chat_box:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-if user_prompt := st.chat_input("Ask an SRE question (e.g., How do I resolve HTTP 503 DB connection pool exhaustion?)"):
-    st.session_state["chat_messages"].append({"role": "user", "content": f"**[{answer_level}]** {user_prompt}"})
+typed_prompt = st.chat_input("Ask an SRE question (e.g., How do I resolve HTTP 503 DB connection pool exhaustion?)")
+active_prompt = quick_prompt or typed_prompt
+
+if active_prompt:
+    st.session_state["chat_messages"].append({"role": "user", "content": f"**[{answer_level}]** {active_prompt}"})
     with chat_box:
         with st.chat_message("user"):
-            st.markdown(f"**[{answer_level}]** {user_prompt}")
+            st.markdown(f"**[{answer_level}]** {active_prompt}")
         with st.chat_message("assistant"):
             with st.spinner(f"Searching 1.23M SRE records ({answer_level} mode)..."):
-                reply = ask_sentinel_copilot(user_prompt, answer_level, db.get_incidents(limit=3))
+                reply = ask_sentinel_copilot(active_prompt, answer_level, db.get_incidents(limit=3))
                 formatted_reply = f"**[{answer_level} Level]**\n\n{reply}"
                 st.markdown(formatted_reply)
     st.session_state["chat_messages"].append({"role": "assistant", "content": formatted_reply})
