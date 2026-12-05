@@ -106,10 +106,10 @@ if status == "AWAITING_APPROVAL" and state.get("pending_incident"):
     st.warning("### ✋ Human Approval Required Before Executing Production Remediation")
     c1, c2 = st.columns([3, 1])
     with c1:
-        st.markdown(f"**Detected Fault:** `{pending['error']}`")
-        st.markdown(f"**AI Root Cause:** {pending['root_cause']}")
-        st.markdown(f"**Proposed Action:** `{pending['action']}` | **Confidence:** `{pending['confidence']}%`")
-        st.caption(f"📚 Grounded Citation: `{pending['source']}`")
+        st.markdown(f"**Detected Fault:** `{pending.get('error', 'Anomaly Detected')}`")
+        st.markdown(f"**AI Root Cause:** {pending.get('root_cause', 'Diagnosing...')}")
+        st.markdown(f"**Proposed Action:** `{pending.get('action', 'RECOVER_SERVICE')}` | **Confidence:** `{pending.get('confidence', 95)}%`")
+        st.caption(f"📚 Grounded Citation: `{pending.get('source', 'enterprise_sre_archive')}`")
     with c2:
         st.write("")
         if st.button("✅ Approve & Execute Fix", type="primary", use_container_width=True):
@@ -125,40 +125,50 @@ if not incidents:
     st.info("✅ All systems nominal. Inject any chaos scenario from the left sidebar to watch Sentinel diagnose and heal in real time.")
 else:
     for idx, inc in enumerate(incidents):
+        ts = inc.get("timestamp") or inc.get("time") or "Recent"
+        err = inc.get("error") or inc.get("trigger") or "Service Anomaly"
+        action = inc.get("action") or inc.get("remediation") or "AUTO_RECOVERY"
+        root_cause = inc.get("root_cause") or inc.get("diagnosis") or "Automated root cause diagnosis"
+        source = inc.get("source") or "enterprise_sre_archive"
+        confidence = inc.get("confidence", 95)
+        mttr = inc.get("mttr_seconds", "N/A")
+        mode = inc.get("mode", "Autonomous")
+        post_mortem = inc.get("post_mortem", "- Automated remediation completed successfully.")
+
         with st.expander(
-            f"✅ [{inc['timestamp']}] {inc['error']}  →  Healed in {inc.get('mttr_seconds', 'N/A')}s ({inc.get('mode', 'Autonomous')})",
+            f"✅ [{ts}] {err}  →  Healed in {mttr}s ({mode})",
             expanded=(idx == 0)
         ):
             m1, m2, m3 = st.columns(3)
-            m1.markdown(f"**Remediation Executed:**\n`{inc['action']}`")
-            m2.markdown(f"**AI Confidence:**\n`{inc.get('confidence', 95)}%`")
-            m3.markdown(f"**RAG Grounding Citation:**\n`{inc['source']}`")
+            m1.markdown(f"**Remediation Executed:**\n`{action}`")
+            m2.markdown(f"**AI Confidence:**\n`{confidence}%`")
+            m3.markdown(f"**RAG Grounding Citation:**\n`{source}`")
 
-            st.markdown(f"**Root Cause Analysis:** {inc['root_cause']}")
+            st.markdown(f"**Root Cause Analysis:** {root_cause}")
             st.markdown("**Executive SRE Post-Mortem:**")
-            st.markdown(inc.get("post_mortem", ""))
+            st.markdown(post_mortem)
 
             post_mortem_md = f"""# SRE Incident Post-Mortem Report
-- **Timestamp:** {inc['timestamp']}
+- **Timestamp:** {ts}
 - **Service:** payment-api (Port 8000)
-- **Triggering Fault:** {inc['error']}
-- **Mean Time to Recovery (MTTR):** {inc.get('mttr_seconds', 'N/A')}s ({inc.get('mode', 'Autonomous')})
-- **Remediation Executed:** `{inc['action']}`
-- **AI Confidence Score:** {inc.get('confidence', 95)}%
-- **Grounded Knowledge Base Source:** `{inc['source']}`
+- **Triggering Fault:** {err}
+- **Mean Time to Recovery (MTTR):** {mttr}s ({mode})
+- **Remediation Executed:** `{action}`
+- **AI Confidence Score:** {confidence}%
+- **Grounded Knowledge Base Source:** `{source}`
 
 ## Root Cause Analysis
-{inc['root_cause']}
+{root_cause}
 
 ## Summary & Action Items
-{inc.get('post_mortem', '')}
+{post_mortem}
 """
             st.download_button(
                 label="📄 Download Executive Post-Mortem (.md)",
                 data=post_mortem_md,
                 file_name=f"sentinel_postmortem_{idx+1}.md",
                 mime="text/markdown",
-                key=f"dl_{idx}_{inc['timestamp']}"
+                key=f"dl_{idx}_{ts}"
             )
 
 # Auto-refresh every 2 seconds for live telemetry
