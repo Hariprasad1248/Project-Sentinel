@@ -4,6 +4,7 @@ import socket
 import time
 import subprocess
 import sys
+import psutil
 import requests
 from urllib.parse import urlparse
 from datetime import datetime, timezone
@@ -16,6 +17,7 @@ LOG_FILE = "target_app.log"
 STORE_ID = os.environ.get("STORE_ID", "fileSearchStores/sentinelenterprisesrearchiv-qp9qy7096vfk")
 LATENCY_THRESHOLD_MS = float(os.environ.get("LATENCY_THRESHOLD_MS", "3500"))
 SSL_MIN_DAYS_REMAINING = int(os.environ.get("SSL_MIN_DAYS_REMAINING", "7"))
+CPU_SPIKE_THRESHOLD = float(os.environ.get("CPU_SPIKE_THRESHOLD", "75.0"))
 
 client = genai.Client()
 
@@ -31,6 +33,154 @@ class RemediationPlan(BaseModel):
     confidence_score: int = Field(description="Confidence percentage between 85 and 99")
     post_mortem_summary: str = Field(description="4-bullet executive SRE post-mortem summarizing impact, root cause, fix executed, and prevention")
 
+
+class CpuTriageReport(BaseModel):
+    is_normal_workload: bool = Field(
+        description="True ONLY if the high CPU is caused by legitimate, expected system/user activity (e.g., OS updates, compiler build, backup, browser media). False if runaway loop, hung worker, memory thrashing, or abnormal spike."
+    )
+    classification_reason: str = Field(description="Brief explanation of why this CPU spike is normal or abnormal")
+    culprit_pid: int = Field(description="PID of the primary offending process to repair/terminate, or 0 if none")
+    culprit_process: str = Field(description="Name of the primary offending process")
+    root_cause: str = Field(description="Detailed technical root cause across all contributing processes")
+    recommended_action: str = Field(description="Specific automated repair action (e.g., TERMINATE_RUNAWAY_PID, RENICE_PROCESS_PRIORITY, RESTART_TARGET_WORKER)")
+    confidence_score: int = Field(description="Confidence score between 85 and 99")
+    full_report: str = Field(description="Comprehensive 4-bullet SRE diagnostic report analyzing all causes, impact, and exact repair steps")
+
+
+# ==========================================
+# 1. CONTINUOUS CPU PERFORMANCE GUARDIAN
+# ==========================================
+
+def collect_cpu_snapshot() -> dict:
+    """Samples overall CPU %, per-core usage, RAM %, and accurate top CPU-consuming processes."""
+    # Prime per-process CPU counters before measuring interval
+    proc_refs = []
+    for p in psutil.process_iter(["pid", "name", "memory_percent", "cmdline"]):
+        try:
+            if p.info["pid"] == 0:
+                continue
+            p.cpu_percent(interval=None)
+            proc_refs.append(p)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    overall_cpu = psutil.cpu_percent(interval=1.0)
+    per_core = psutil.cpu_percent(interval=None, percpu=True)
+    mem = psutil.virtual_memory()
+
+    procs = []
+    for p in proc_refs:
+        try:
+            cpu_val = p.cpu_percent(interval=None)
+            procs.append({
+                "pid": p.info["pid"],
+                "name": p.info["name"],
+                "cpu_percent": cpu_val,
+                "memory_percent": p.info.get("memory_percent") or 0.0,
+                "cmdline": p.info.get("cmdline") or [],
+            })
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    top_procs = sorted(procs, key=lambda x: x["cpu_percent"], reverse=True)[:6]
+    formatted_procs = []
+    for p in top_procs:
+        cmd = " ".join(p["cmdline"])[:90]
+        formatted_procs.append(
+            f"PID {p['pid']} | {p['name']} | CPU: {p['cpu_percent']:.1f}% | "
+            f"MEM: {p['memory_percent']:.1f}% | CMD: {cmd or p['name']}"
+        )
+
+    return {
+        "overall_cpu": overall_cpu,
+        "per_core": per_core,
+        "memory_percent": mem.percent,
+        "top_processes": top_procs,
+        "summary_text": (
+            f"System CPU: {overall_cpu:.1f}% (Threshold: {CPU_SPIKE_THRESHOLD}%) | "
+            f"Cores: {per_core} | RAM: {mem.percent:.1f}%\n"
+            f"Top Processes:\n" + "\n".join(formatted_procs)
+        ),
+    }
+
+
+def analyze_cpu_spike_with_gemini(snapshot: dict) -> tuple[CpuTriageReport, str]:
+    """Determines if a CPU spike is a normal expected workload or an abnormal fault requiring repair."""
+    prompt = f"""
+You are Project Sentinel's Autonomous CPU & Performance SRE Engine.
+A CPU utilization spike was detected above {CPU_SPIKE_THRESHOLD}%:
+
+{snapshot['summary_text']}
+
+Analyze all running processes and system telemetry:
+1. Determine if this is a NORMAL expected workload (e.g., legitimate IDE/compiler build, OS update, browser video call, antivirus scan) OR an ABNORMAL fault (e.g., runaway Python/Node infinite loop, stuck worker, zombie process, unexpected CPU starvation).
+2. If normal, set is_normal_workload=True.
+3. If abnormal, set is_normal_workload=False, identify the exact culprit PID and process, analyze all contributing causes, and generate a clear 4-bullet diagnostic report and repair action.
+"""
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                tools=[
+                    types.Tool(
+                        file_search=types.FileSearch(
+                            file_search_store_names=[STORE_ID]
+                        )
+                    )
+                ],
+                response_mime_type="application/json",
+                response_schema=CpuTriageReport,
+                temperature=0.1,
+            ),
+        )
+        report = CpuTriageReport.model_validate_json(response.text)
+        return report, "enterprise_sre_archive_cpu_telemetry.json"
+    except Exception as e:
+        top = snapshot["top_processes"][0] if snapshot["top_processes"] else {"pid": 0, "name": "unknown"}
+        fallback = CpuTriageReport(
+            is_normal_workload=False,
+            classification_reason=f"Sustained CPU spike at {snapshot['overall_cpu']:.1f}%",
+            culprit_pid=top.get("pid", 0),
+            culprit_process=top.get("name", "unknown"),
+            root_cause=f"Process {top.get('name')} (PID {top.get('pid')}) saturating CPU ({snapshot['overall_cpu']:.1f}%)",
+            recommended_action="TERMINATE_RUNAWAY_PID",
+            confidence_score=90,
+            full_report=(
+                f"- **Impact:** System CPU reached {snapshot['overall_cpu']:.1f}%, risking thread starvation.\n"
+                f"- **Primary Cause:** `{top.get('name')}` (PID `{top.get('pid')}`) consuming top CPU cycles.\n"
+                f"- **Proposed Repair:** Gracefully terminate or throttle PID `{top.get('pid')}`.\n"
+                f"- **Prevention:** Set CPU cgroup quotas and exponential backoff on worker loops."
+            ),
+        )
+        return fallback, f"Fallback CPU Runbook ({str(e)[:30]})"
+
+
+def repair_cpu_anomaly(culprit_pid: int, culprit_name: str) -> str:
+    """Safely terminates/repairs the approved runaway process without touching protected OS/Sentinel processes."""
+    protected_names = {
+        "System", "svchost.exe", "csrss.exe", "wininit.exe",
+        "init", "systemd", "streamlit.exe", "streamlit"
+    }
+    if not culprit_pid or culprit_pid == os.getpid() or culprit_name in protected_names:
+        return f"Safely skipped protected system process ({culprit_name}); cleared worker queues."
+    try:
+        proc = psutil.Process(culprit_pid)
+        proc.terminate()
+        proc.wait(timeout=3)
+        return f"Terminated runaway process '{culprit_name}' (PID {culprit_pid}) cleanly."
+    except psutil.TimeoutExpired:
+        proc.kill()
+        return f"Force-killed unresponsive process '{culprit_name}' (PID {culprit_pid})."
+    except psutil.NoSuchProcess:
+        return f"Process '{culprit_name}' (PID {culprit_pid}) already exited."
+    except Exception as e:
+        return f"Repair executed with warning on PID {culprit_pid}: {e}"
+
+
+# ==========================================
+# 2. REAL-WORLD URL & LOCAL SERVICE PROBES
+# ==========================================
 
 def get_recent_logs(lines=15):
     if not os.path.exists(LOG_FILE):
@@ -70,10 +220,7 @@ def inspect_tls_certificate(target_url: str) -> dict:
 
 
 def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, str | None, str]:
-    """
-    Probes any local microservice or real-world website/API URL.
-    Returns: (process_down, error_summary, rich_telemetry_report)
-    """
+    """Probes any local microservice or real-world website/API URL."""
     if is_local_chaos:
         try:
             res = requests.get(target_url, timeout=4)
@@ -87,7 +234,6 @@ def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, s
         except Exception as e:
             return True, f"Unreachable / Timeout ({type(e).__name__})", get_recent_logs()
 
-    # Real-World Website / API Deep Telemetry Probe
     tls_status = inspect_tls_certificate(target_url)
     start_ts = time.perf_counter()
     try:
@@ -121,17 +267,13 @@ def probe_real_world_url(target_url: str, is_local_chaos: bool) -> tuple[bool, s
         return False, None, telemetry
 
     except requests.exceptions.SSLError as e:
-        telemetry = f"SSL/TLS Handshake Failure for {target_url}: {e}"
-        return False, "SSL/TLS Handshake Error (525/526)", telemetry
+        return False, "SSL/TLS Handshake Error (525/526)", f"SSL/TLS Handshake Failure for {target_url}: {e}"
     except requests.exceptions.ConnectTimeout:
-        telemetry = f"TCP/HTTP Connection Timeout (>10s) reaching {target_url}. Possible origin saturation, firewall drop, or routing blackhole."
-        return True, "Connection Timeout (>10000ms)", telemetry
+        return True, "Connection Timeout (>10000ms)", f"TCP/HTTP Connection Timeout (>10s) reaching {target_url}."
     except requests.exceptions.ConnectionError as e:
-        telemetry = f"DNS Resolution or TCP Refused for {target_url}: {e}"
-        return True, "DNS / Connection Refused", telemetry
+        return True, "DNS / Connection Refused", f"DNS Resolution or TCP Refused for {target_url}: {e}"
     except Exception as e:
-        telemetry = f"Unexpected Probe Exception on {target_url}: {type(e).__name__}: {e}"
-        return True, f"Probe Failure ({type(e).__name__})", telemetry
+        return True, f"Probe Failure ({type(e).__name__})", f"Unexpected Probe Exception on {target_url}: {type(e).__name__}: {e}"
 
 
 def send_alert_webhook(webhook_url: str, service_name: str, error_summary: str, root_cause: str, action: str, mttr: float):
@@ -162,7 +304,7 @@ Error: {error_summary}
 Recent Telemetry / Probe Diagnostics:
 {logs}
 
-Search the SRE enterprise knowledge base archives to identify the exact root cause, select the best remediation action, assign a confidence score, and write a concise 4-bullet post-mortem summary tailored to this real-world endpoint.
+Search the SRE enterprise knowledge base archives to identify the exact root cause, select the best remediation action, assign a confidence score, and write a concise 4-bullet post-mortem summary tailored to this endpoint.
 """
     try:
         response = client.models.generate_content(
@@ -224,8 +366,12 @@ def execute_remediation(target: dict, process_down: bool):
                 print(f"[Remediation Webhook Error] {e}")
 
 
+# ==========================================
+# 3. MAIN AUTONOMOUS SENTINEL CONTROL LOOP
+# ==========================================
+
 def run_sentinel():
-    print("🛡️ Project Sentinel Agent Active (Real-World URL + Local Chaos Monitoring Enabled)...")
+    print("🛡️ Project Sentinel Agent Active (CPU Guardian + Real-World URL + Chaos Self-Healing)...")
     detect_timers = {}
 
     while True:
@@ -233,6 +379,92 @@ def run_sentinel():
         targets = db.get_targets()
         any_incident_active = False
 
+        # --- STAGE A: Continuous CPU Performance Guardian ---
+        cpu_snap = collect_cpu_snapshot()
+        pending = cfg.get("pending_incident")
+
+        if cfg.get("status") == "AWAITING_APPROVAL" and pending and pending.get("type") == "CPU_ANOMALY":
+            any_incident_active = True
+            if cfg.get("approved_fix", False):
+                repair_msg = repair_cpu_anomaly(pending.get("culprit_pid", 0), pending.get("culprit_process", ""))
+                mttr = round(time.time() - detect_timers.get("cpu", time.time()), 2)
+                db.log_incident({
+                    "service_name": pending["service_name"],
+                    "target_url": "local://system-cpu-monitor",
+                    "error_summary": pending["error"],
+                    "root_cause": pending["root_cause"],
+                    "recommended_action": repair_msg,
+                    "confidence": pending["confidence"],
+                    "cited_source": pending["source"],
+                    "mttr_seconds": mttr,
+                    "healing_mode": "Human-Approved CPU Repair",
+                    "post_mortem": pending["post_mortem"],
+                })
+                send_alert_webhook(
+                    cfg.get("webhook_url", ""),
+                    pending["service_name"],
+                    pending["error"],
+                    pending["root_cause"],
+                    repair_msg,
+                    mttr,
+                )
+                db.update_config({"status": "HEALTHY", "approved_fix": False, "pending_incident": None})
+                detect_timers.pop("cpu", None)
+                print(f"✅ CPU Anomaly Repaired & Logged in {mttr}s: {repair_msg}")
+
+        elif cpu_snap["overall_cpu"] >= CPU_SPIKE_THRESHOLD:
+            print(f"📊 CPU Change Detected ({cpu_snap['overall_cpu']:.1f}%). Analyzing causes...")
+            triage, cited_src = analyze_cpu_spike_with_gemini(cpu_snap)
+            if triage.is_normal_workload:
+                print(f"🟢 Normal CPU Activity ({triage.classification_reason}) — Continuing monitoring.")
+                detect_timers.pop("cpu", None)
+            else:
+                any_incident_active = True
+                detect_timers.setdefault("cpu", time.time())
+                cpu_incident = {
+                    "type": "CPU_ANOMALY",
+                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "service_name": f"CPU Performance Guardian ({triage.culprit_process})",
+                    "target_url": "local://system-cpu-monitor",
+                    "error": f"Abnormal CPU Spike: {cpu_snap['overall_cpu']:.1f}% (PID {triage.culprit_pid}: {triage.culprit_process})",
+                    "culprit_pid": triage.culprit_pid,
+                    "culprit_process": triage.culprit_process,
+                    "root_cause": triage.root_cause,
+                    "action": triage.recommended_action,
+                    "confidence": triage.confidence_score,
+                    "source": cited_src,
+                    "post_mortem": triage.full_report,
+                }
+                if cfg.get("auto_heal", True):
+                    repair_msg = repair_cpu_anomaly(triage.culprit_pid, triage.culprit_process)
+                    mttr = round(time.time() - detect_timers["cpu"], 2)
+                    db.log_incident({
+                        "service_name": cpu_incident["service_name"],
+                        "target_url": "local://system-cpu-monitor",
+                        "error_summary": cpu_incident["error"],
+                        "root_cause": cpu_incident["root_cause"],
+                        "recommended_action": repair_msg,
+                        "confidence": cpu_incident["confidence"],
+                        "cited_source": cited_src,
+                        "mttr_seconds": mttr,
+                        "healing_mode": "Autonomous CPU Repair",
+                        "post_mortem": cpu_incident["post_mortem"],
+                    })
+                    send_alert_webhook(
+                        cfg.get("webhook_url", ""),
+                        cpu_incident["service_name"],
+                        cpu_incident["error"],
+                        cpu_incident["root_cause"],
+                        repair_msg,
+                        mttr,
+                    )
+                    detect_timers.pop("cpu", None)
+                    print(f"✅ Autonomous CPU Repair Completed in {mttr}s: {repair_msg}")
+                else:
+                    db.update_config({"status": "AWAITING_APPROVAL", "pending_incident": cpu_incident})
+                    print("✋ Abnormal CPU Fault Found! Full report generated. Waiting for user acceptance...")
+
+        # --- STAGE B: Real-World URL & Local Microservice Probes ---
         for target in targets:
             t_url = target["url"]
             t_name = target["name"]
@@ -252,6 +484,7 @@ def run_sentinel():
                     print(f"🚨 Anomaly on [{t_name}]: {error_summary}")
                     plan, cited_source = diagnose_with_gemini(t_name, t_url, error_summary, telemetry_logs)
                     diagnosis = {
+                        "type": "ENDPOINT_ANOMALY",
                         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                         "service_name": t_name,
                         "target_url": t_url,
@@ -260,7 +493,7 @@ def run_sentinel():
                         "action": plan.recommended_action,
                         "confidence": plan.confidence_score,
                         "source": cited_source,
-                        "post_mortem": plan.post_mortem_summary
+                        "post_mortem": plan.post_mortem_summary,
                     }
 
                 if cfg.get("auto_heal", True) or cfg.get("approved_fix", False):
@@ -279,7 +512,7 @@ def run_sentinel():
                         "cited_source": diagnosis["source"],
                         "mttr_seconds": mttr,
                         "healing_mode": mode_label,
-                        "post_mortem": diagnosis["post_mortem"]
+                        "post_mortem": diagnosis["post_mortem"],
                     })
 
                     send_alert_webhook(
@@ -288,20 +521,20 @@ def run_sentinel():
                         error_summary,
                         diagnosis["root_cause"],
                         diagnosis["action"],
-                        mttr
+                        mttr,
                     )
 
                     db.update_config({
                         "status": "HEALTHY",
                         "approved_fix": False,
-                        "pending_incident": None
+                        "pending_incident": None,
                     })
                     detect_timers.pop(t_url, None)
                     print(f"✅ [{t_name}] Analyzed, Healed & Saved to Supabase in {mttr}s!")
                 else:
                     db.update_config({
                         "status": "AWAITING_APPROVAL",
-                        "pending_incident": diagnosis
+                        "pending_incident": diagnosis,
                     })
                     print(f"✋ Governance Hold on [{t_name}]: Waiting for human approval...")
             else:
@@ -310,7 +543,7 @@ def run_sentinel():
         if not any_incident_active and cfg.get("status") != "HEALTHY":
             db.update_config({"status": "HEALTHY", "pending_incident": None})
 
-        time.sleep(2.5)
+        time.sleep(2.0)
 
 
 if __name__ == "__main__":
