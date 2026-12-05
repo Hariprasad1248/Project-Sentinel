@@ -1,6 +1,7 @@
 import os
 import sys
 import time
+import html
 import requests
 import streamlit as st
 from google import genai
@@ -10,7 +11,279 @@ import db
 LOCAL_CHAOS_BASE = "http://127.0.0.1:8000"
 STORE_ID = os.environ.get("STORE_ID", "fileSearchStores/sentinelenterprisesrearchiv-qp9qy7096vfk")
 
-st.set_page_config(page_title="Project Sentinel | Real-World AIOps", page_icon="🛡️", layout="wide")
+st.set_page_config(
+    page_title="Project Sentinel | Autonomous SRE Command Center",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+# --- EXECUTIVE LIGHT THEME & DECORATIVE CSS ---
+st.markdown(
+    """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+    --bg-main: #F4F7FB;
+    --bg-card: #FFFFFF;
+    --bg-sidebar: #FFFFFF;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #64748B;
+    --accent-indigo: #4F46E5;
+    --accent-blue: #0284C7;
+    --accent-emerald: #059669;
+    --accent-amber: #D97706;
+    --accent-rose: #E11D48;
+    --border-light: #E2E8F0;
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px -2px rgba(15, 23, 42, 0.03);
+}
+
+/* Global App Background & Typography */
+.stApp {
+    background: radial-gradient(circle at 12% 0%, #EEF2FF 0%, #F4F7FB 38%, #F8FAFC 100%) !important;
+    color: var(--text-primary) !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+header[data-testid="stHeader"] {
+    background: rgba(244, 247, 251, 0.85) !important;
+    backdrop-filter: blur(10px);
+}
+
+/* Sidebar Styling */
+section[data-testid="stSidebar"] {
+    background-color: var(--bg-sidebar) !important;
+    border-right: 1px solid var(--border-light) !important;
+    box-shadow: 4px 0 20px rgba(15, 23, 42, 0.02);
+}
+
+section[data-testid="stSidebar"] * {
+    color: var(--text-primary);
+}
+
+/* Force light clean inputs, expanders, and buttons */
+.stTextInput input, .stSelectbox div[data-baseweb="select"] > div {
+    background-color: #F8FAFC !important;
+    color: #0F172A !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 10px !important;
+}
+
+.stTextInput input:focus {
+    border-color: var(--accent-indigo) !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+}
+
+div[data-testid="stExpander"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 14px !important;
+    box-shadow: var(--shadow-sm) !important;
+    margin-bottom: 0.65rem !important;
+    overflow: hidden;
+}
+
+div[data-testid="stExpander"] summary {
+    font-weight: 600 !important;
+    color: #0F172A !important;
+    padding: 0.75rem 1rem !important;
+}
+
+/* Buttons */
+.stButton > button {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    border: 1px solid #E2E8F0 !important;
+    background-color: #FFFFFF !important;
+    color: #1E293B !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    transition: all 0.18s ease !important;
+}
+
+.stButton > button:hover {
+    border-color: #4F46E5 !important;
+    color: #4F46E5 !important;
+    background-color: #EEF2FF !important;
+    transform: translateY(-1px);
+}
+
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #4F46E5 0%, #2563EB 100%) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25) !important;
+}
+
+.stDownloadButton > button {
+    background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+}
+
+/* Hero Header Banner */
+.sentinel-hero {
+    background: linear-gradient(125deg, #FFFFFF 0%, #EEF2FF 55%, #E0F2FE 100%);
+    border: 1px solid #E2E8F0;
+    border-left: 6px solid #4F46E5;
+    border-radius: 18px;
+    padding: 1.4rem 1.75rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--shadow-md);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.sentinel-hero-title {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: #0F172A;
+    letter-spacing: -0.025em;
+    margin: 0;
+    line-height: 1.2;
+}
+
+.sentinel-hero-sub {
+    font-size: 0.92rem;
+    color: #475569;
+    margin-top: 0.35rem;
+    font-weight: 500;
+}
+
+.sentinel-badges {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.65rem;
+}
+
+.s-badge {
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid #CBD5E1;
+    color: #334155;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+}
+
+/* KPI Cards */
+.kpi-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
+    padding: 1.1rem 1.25rem;
+    box-shadow: var(--shadow-sm);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.kpi-top-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+}
+
+.kpi-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748B;
+    margin-bottom: 0.35rem;
+}
+
+.kpi-value {
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: #0F172A;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+
+.kpi-sub {
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-top: 0.4rem;
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+
+/* Section Headers */
+.section-header {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 0.4rem 0 0.75rem 0;
+}
+
+.section-pill {
+    background: #EEF2FF;
+    color: #4F46E5;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid #C7D2FE;
+}
+
+/* Sidebar Brand Box */
+.sidebar-brand {
+    background: linear-gradient(135deg, #EEF2FF 0%, #F0F9FF 100%);
+    border: 1px solid #C7D2FE;
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.service-chip {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+    margin-bottom: 0.45rem;
+}
+
+/* Chat Styling */
+div[data-testid="stChatMessage"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 14px !important;
+    padding: 0.8rem 1rem !important;
+    box-shadow: var(--shadow-sm) !important;
+    margin-bottom: 0.55rem !important;
+}
+
+code {
+    font-family: 'JetBrains Mono', monospace !important;
+    background-color: #F1F5F9 !important;
+    color: #4338CA !important;
+    padding: 0.15rem 0.4rem !important;
+    border-radius: 6px !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_resource
@@ -83,24 +356,30 @@ targets = db.get_targets()
 
 # --- SIDEBAR: GOVERNANCE, LIVE SERVICE REGISTRY & CHAOS SIMULATOR ---
 with st.sidebar:
-    st.title("🛡️ Sentinel Controls")
-    st.caption("Supabase-Backed Production AIOps")
-    st.divider()
+    st.markdown(
+        """
+        <div class="sidebar-brand">
+            <div style="font-size:1.15rem; font-weight:800; color:#0F172A;">🛡️ Sentinel Control Plane</div>
+            <div style="font-size:0.78rem; color:#475569; margin-top:2px;">Supabase-Backed Autonomous AIOps</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    st.subheader("⚙️ Remediation Governance")
+    st.markdown("#### ⚙️ Remediation Governance")
     auto_heal = st.toggle("Autonomous Self-Healing", value=bool(cfg.get("auto_heal", True)))
     if auto_heal != bool(cfg.get("auto_heal", True)):
         db.update_config({"auto_heal": auto_heal})
         st.rerun()
 
     if auto_heal:
-        st.success("Mode: **Fully Autonomous** (Zero-touch recovery)")
+        st.success("🟢 **Fully Autonomous** (Zero-touch recovery)")
     else:
-        st.warning("Mode: **Human-in-the-Loop** (Pauses for approval)")
+        st.warning("🟡 **Human-in-the-Loop** (Approval gated)")
 
-    with st.expander("🔔 On-Call Alert Webhook (Slack/Discord)"):
+    with st.expander("🔔 On-Call Alert Webhook"):
         hook_input = st.text_input(
-            "Webhook URL",
+            "Slack / Discord Webhook URL",
             value=cfg.get("webhook_url") or "",
             placeholder="https://discord.com/api/webhooks/...",
         )
@@ -110,10 +389,20 @@ with st.sidebar:
 
     st.divider()
 
-    st.subheader("🌐 Monitored Services")
+    st.markdown("#### 🌐 Monitored Endpoints")
     for t in targets:
         c_name, c_del = st.columns([4, 1])
-        c_name.markdown(f"**{t['name']}**\n`{t['url']}`")
+        safe_name = html.escape(str(t["name"]))
+        safe_url = html.escape(str(t["url"]))
+        c_name.markdown(
+            f"""
+            <div class="service-chip">
+                <div style="font-weight:700; font-size:0.84rem; color:#0F172A;">🟢 {safe_name}</div>
+                <div style="font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:#475569; word-break:break-all;">{safe_url}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         if not t.get("is_local_chaos"):
             if c_del.button("🗑️", key=f"del_t_{t['id']}", help="Remove service"):
                 db.delete_target(t["id"])
@@ -123,7 +412,7 @@ with st.sidebar:
         new_name = st.text_input("Service Name", placeholder="e.g., Auth API / Production Site")
         new_url = st.text_input("Health Endpoint URL", placeholder="https://httpbin.org/status/503")
         new_hook = st.text_input("Remediation Webhook (Optional)", placeholder="https://api.render.com/deploy/srv-...")
-        if st.button("Register Service in Supabase", use_container_width=True):
+        if st.button("Register Service in Supabase", use_container_width=True, type="primary"):
             if new_name and new_url:
                 db.add_target(new_name, new_url, new_hook)
                 st.toast(f"Added {new_name}!", icon="🌐")
@@ -131,31 +420,31 @@ with st.sidebar:
 
     st.divider()
 
-    st.subheader("💥 Chaos Engineering Simulator")
-    st.caption("Inject faults into local Payment Microservice:")
+    st.markdown("#### 💥 Chaos Fault Injector")
+    st.caption("Simulate production outages on local Payment API:")
 
-    if st.button("💾 Inject Memory Leak (500 OOM)", use_container_width=True):
+    if st.button("💾 Memory Leak (HTTP 500 OOM)", use_container_width=True):
         try:
             requests.post(f"{LOCAL_CHAOS_BASE}/chaos/memory_leak", timeout=3)
             st.toast("Memory leak injected!", icon="💾")
         except Exception as e:
             st.error(f"Local target unreachable: {e}")
 
-    if st.button("🗄️ Exhaust DB Conn Pool (503)", use_container_width=True):
+    if st.button("🗄️ Exhaust DB Pool (HTTP 503)", use_container_width=True):
         try:
             requests.post(f"{LOCAL_CHAOS_BASE}/chaos/db_pool", timeout=3)
             st.toast("DB connection pool exhausted!", icon="🗄️")
         except Exception as e:
             st.error(f"Local target unreachable: {e}")
 
-    if st.button("🌐 Upstream Rate-Limit Storm (429)", use_container_width=True):
+    if st.button("🌐 Rate-Limit Storm (HTTP 429)", use_container_width=True):
         try:
             requests.post(f"{LOCAL_CHAOS_BASE}/chaos/rate_limit", timeout=3)
             st.toast("429 API storm triggered!", icon="🌐")
         except Exception as e:
             st.error(f"Local target unreachable: {e}")
 
-    if st.button("🔐 SSL Certificate Drift (502)", use_container_width=True):
+    if st.button("🔐 SSL Cert Drift (HTTP 502)", use_container_width=True):
         try:
             requests.post(f"{LOCAL_CHAOS_BASE}/chaos/ssl_drift", timeout=3)
             st.toast("SSL certificate expired!", icon="🔐")
@@ -168,9 +457,24 @@ with st.sidebar:
         db.update_config({"pending_incident": None, "status": "HEALTHY"})
         st.rerun()
 
-# --- MAIN HEADER ---
-st.title("🛡️ Project Sentinel — Autonomous SRE Command Center")
-st.caption("Google Gemini 3.5 Flash-Lite • 1 GB SRE File Search RAG (1.23M+ Records) • Supabase PostgreSQL Persistence")
+# --- DECORATIVE HERO HEADER ---
+st.markdown(
+    """
+    <div class="sentinel-hero">
+        <div>
+            <div class="sentinel-hero-title">🛡️ Project Sentinel — Autonomous SRE Command Center</div>
+            <div class="sentinel-hero-sub">Real-Time Anomaly Detection, Grounded Root-Cause Reasoning & Self-Healing Orchestration</div>
+            <div class="sentinel-badges">
+                <span class="s-badge">✨ Gemini 3.5 Flash-Lite</span>
+                <span class="s-badge">📚 1.23M+ SRE Archive Records</span>
+                <span class="s-badge">🗄️ Supabase PostgreSQL Sync</span>
+                <span class="s-badge">⚡ Zero-Touch Remediation</span>
+            </div>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # --- LIVE TELEMETRY SECTION ---
@@ -179,25 +483,92 @@ def live_telemetry_section():
     live_targets = db.get_targets()
     incidents = db.get_incidents(limit=30)
 
-    avg_mttr = round(sum(float(i.get("mttr_seconds", 3.0)) for i in incidents) / len(incidents), 2) if incidents else 0.0
+    avg_mttr = (
+        round(sum(float(i.get("mttr_seconds", 3.0)) for i in incidents) / len(incidents), 2)
+        if incidents
+        else 0.0
+    )
     status = live_cfg.get("status", "HEALTHY")
+
+    if status == "HEALTHY":
+        status_label = "ALL HEALTHY"
+        status_dot = "🟢"
+        status_bar = "#10B981"
+        status_pill_bg = "#ECFDF5"
+        status_pill_fg = "#047857"
+    elif status == "AWAITING_APPROVAL":
+        status_label = "APPROVAL GATED"
+        status_dot = "🟡"
+        status_bar = "#F59E0B"
+        status_pill_bg = "#FFFBEB"
+        status_pill_fg = "#B45309"
+    else:
+        status_label = "INCIDENT ACTIVE"
+        status_dot = "🔴"
+        status_bar = "#EF4444"
+        status_pill_bg = "#FEF2F2"
+        status_pill_fg = "#B91C1C"
 
     col1, col2, col3, col4 = st.columns(4)
     with col1:
-        status_display = (
-            "🟢 ALL HEALTHY"
-            if status == "HEALTHY"
-            else ("🟡 AWAITING APPROVAL" if status == "AWAITING_APPROVAL" else "🔴 INCIDENT")
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-top-bar" style="background:{status_bar};"></div>
+                <div class="kpi-label">Fleet Health Status</div>
+                <div class="kpi-value">{status_dot} {status_label}</div>
+                <span class="kpi-sub" style="background:{status_pill_bg}; color:{status_pill_fg};">
+                    {len(live_targets)} Active Endpoints
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-        st.metric("Fleet Health", status_display, f"{len(live_targets)} Active Endpoints")
     with col2:
-        st.metric("Mean Time to Recovery", f"{avg_mttr}s" if incidents else "Ready")
+        mttr_val = f"{avg_mttr}s" if incidents else "Standby"
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-top-bar" style="background:#4F46E5;"></div>
+                <div class="kpi-label">Mean Time to Recovery</div>
+                <div class="kpi-value">⚡ {mttr_val}</div>
+                <span class="kpi-sub" style="background:#EEF2FF; color:#4338CA;">
+                    Autonomous SLA Target &lt; 10s
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     with col3:
-        st.metric("Gemini RAG Store", "1.23M Records", "25 Cloud Archives")
+        st.markdown(
+            """
+            <div class="kpi-card">
+                <div class="kpi-top-bar" style="background:#0284C7;"></div>
+                <div class="kpi-label">Gemini File Search RAG</div>
+                <div class="kpi-value">📚 1.23M Records</div>
+                <span class="kpi-sub" style="background:#F0F9FF; color:#0369A1;">
+                    25 Indexed Cloud Archives
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     with col4:
-        st.metric("Supabase Audit Log", f"{len(incidents)} Resolved", "PostgreSQL Synced")
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-top-bar" style="background:#7C3AED;"></div>
+                <div class="kpi-label">Supabase Audit Trail</div>
+                <div class="kpi-value">✅ {len(incidents)} Resolved</div>
+                <span class="kpi-sub" style="background:#F5F3FF; color:#6D28D9;">
+                    PostgreSQL Cloud Synced
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-    st.divider()
+    st.write("")
 
     if status == "AWAITING_APPROVAL" and live_cfg.get("pending_incident"):
         pending = live_cfg["pending_incident"]
@@ -206,7 +577,9 @@ def live_telemetry_section():
         with c1:
             st.markdown(f"**Target:** `{pending.get('target_url', '')}` | **Fault:** `{pending.get('error', '')}`")
             st.markdown(f"**AI Root Cause:** {pending.get('root_cause', '')}")
-            st.markdown(f"**Proposed Action:** `{pending.get('action', '')}` | **Confidence:** `{pending.get('confidence', 95)}%`")
+            st.markdown(
+                f"**Proposed Action:** `{pending.get('action', '')}` | **Confidence:** `{pending.get('confidence', 95)}%`"
+            )
             st.caption(f"📚 Grounded Citation: `{pending.get('source', '')}`")
         with c2:
             st.write("")
@@ -215,10 +588,19 @@ def live_telemetry_section():
                 st.rerun()
         st.divider()
 
-    st.subheader("📋 Supabase Incident Audit Trail & AI Post-Mortems")
+    st.markdown(
+        """
+        <div class="section-header">
+            <span>📋 Incident Audit Trail & AI Post-Mortems</span>
+            <span class="section-pill">LIVE TELEMETRY</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     if not incidents:
         st.info(
-            "✅ All monitored endpoints nominal. Inject a chaos fault from the sidebar to watch Sentinel diagnose, heal, and persist to Supabase."
+            "✅ All monitored endpoints nominal. Inject a chaos fault from the sidebar (or register a failing URL) to watch Sentinel diagnose, heal, and log an executive post-mortem."
         )
     else:
         for idx, inc in enumerate(incidents[:5]):
@@ -234,13 +616,13 @@ def live_telemetry_section():
             post_mortem = inc.get("post_mortem", "")
 
             with st.expander(
-                f"✅ [{ts}] {svc} — {err}  →  Healed in {mttr}s ({mode})",
+                f"✅ [{ts} UTC]  {svc}  •  {err}  →  Healed in {mttr}s ({mode})",
                 expanded=(idx == 0),
             ):
                 m1, m2, m3 = st.columns(3)
-                m1.markdown(f"**Remediation Executed:**\n`{action}`")
-                m2.markdown(f"**AI Confidence:**\n`{confidence}%`")
-                m3.markdown(f"**RAG Grounding Citation:**\n`{source}`")
+                m1.markdown(f"**Remediation Executed**\n`{action}`")
+                m2.markdown(f"**AI Confidence Score**\n`{confidence}%`")
+                m3.markdown(f"**RAG Grounding Source**\n`{source}`")
 
                 st.markdown(f"**Root Cause Analysis:** {root_cause}")
                 st.markdown("**Executive SRE Post-Mortem:**")
@@ -270,7 +652,7 @@ def live_telemetry_section():
                 )
 
 
-# Use @st.fragment on Linux/Render (instant cloud render) and standard rerun on Windows (avoids Smart App Control DLL block)
+# Cross-platform live refresh (@st.fragment on Linux/Render, safe rerun on Windows)
 _use_fragment = not sys.platform.startswith("win")
 if _use_fragment:
     live_telemetry_section = st.fragment(run_every="3s")(live_telemetry_section)
@@ -280,7 +662,15 @@ live_telemetry_section()
 st.divider()
 
 # --- MINI SRE TROUBLESHOOTING CHATBOT (BASIC / MEDIUM / ADVANCED) ---
-st.subheader("💬 Sentinel SRE Troubleshooting Copilot")
+st.markdown(
+    """
+    <div class="section-header">
+        <span>💬 Sentinel SRE Troubleshooting Copilot</span>
+        <span class="section-pill">1.23M RAG GROUNDED</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 head_col, clear_col = st.columns([4, 1])
 with head_col:
@@ -301,17 +691,17 @@ if "chat_messages" not in st.session_state:
     st.session_state["chat_messages"] = [
         {
             "role": "assistant",
-            "content": "Ask me any infrastructure, database, or outage troubleshooting question. Pick **Basic**, **Medium**, or **Advanced** above to control answer depth.",
+            "content": "Welcome to **Sentinel Copilot**. Ask any infrastructure, database, API, or outage troubleshooting question—choose **Basic**, **Medium**, or **Advanced** above to tailor technical depth.",
         }
     ]
 
-chat_box = st.container(height=320)
+chat_box = st.container(height=340)
 with chat_box:
     for msg in st.session_state["chat_messages"]:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-if user_prompt := st.chat_input("Ask about an incident or error (e.g., How do I fix HTTP 503 DB pool exhaustion?)"):
+if user_prompt := st.chat_input("Ask an SRE question (e.g., How do I resolve HTTP 503 DB connection pool exhaustion?)"):
     st.session_state["chat_messages"].append({"role": "user", "content": f"**[{answer_level}]** {user_prompt}"})
     with chat_box:
         with st.chat_message("user"):
