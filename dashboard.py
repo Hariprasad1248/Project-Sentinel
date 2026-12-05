@@ -282,8 +282,7 @@ if user_prompt := st.chat_input("Ask about an incident or error (e.g., How do I 
                 formatted_reply = f"**[{answer_level} Level]**\n\n{reply}"
                 st.markdown(formatted_reply)
     st.session_state["chat_messages"].append({"role": "assistant", "content": formatted_reply})
-
-st.session_state["chat_messages"].append({"role": "assistant", "content": formatted_reply})
+    st.rerun()
 
 time.sleep(3)
 st.rerun()
