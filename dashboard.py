@@ -1,142 +1,148 @@
-import os
-import json
 import time
 import requests
 import streamlit as st
+import db
 
-STATE_FILE = "sentinel_state.json"
-TARGET_URL = "http://127.0.0.1:8000"
+LOCAL_CHAOS_BASE = "http://127.0.0.1:8000"
 
-st.set_page_config(page_title="Project Sentinel | Autonomous AIOps", page_icon="🛡️", layout="wide")
+st.set_page_config(page_title="Project Sentinel | Real-World AIOps", page_icon="🛡️", layout="wide")
 
-def load_state():
-    default_state = {
-        "status": "HEALTHY",
-        "auto_heal": True,
-        "approved_fix": False,
-        "pending_incident": None,
-        "incidents": []
-    }
-    if not os.path.exists(STATE_FILE):
-        return default_state
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            for k, v in default_state.items():
-                data.setdefault(k, v)
-            return data
-    except Exception:
-        return default_state
+cfg = db.get_config()
+targets = db.get_targets()
+incidents = db.get_incidents(limit=30)
 
-def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2)
-
-state = load_state()
-
-# --- SIDEBAR: GOVERNANCE & MULTI-SCENARIO CHAOS SIMULATOR ---
+# --- SIDEBAR: GOVERNANCE, LIVE SERVICE REGISTRY & CHAOS SIMULATOR ---
 with st.sidebar:
     st.title("🛡️ Sentinel Controls")
-    st.caption("Enterprise AIOps & Self-Healing Engine")
+    st.caption("Supabase-Backed Production AIOps")
     st.divider()
 
+    # 1. Governance Toggle
     st.subheader("⚙️ Remediation Governance")
-    auto_heal = st.toggle("Autonomous Self-Healing", value=state.get("auto_heal", True))
-    if auto_heal != state.get("auto_heal", True):
-        state["auto_heal"] = auto_heal
-        save_state(state)
+    auto_heal = st.toggle("Autonomous Self-Healing", value=bool(cfg.get("auto_heal", True)))
+    if auto_heal != bool(cfg.get("auto_heal", True)):
+        db.update_config({"auto_heal": auto_heal})
         st.rerun()
 
     if auto_heal:
         st.success("Mode: **Fully Autonomous** (Zero-touch recovery)")
     else:
-        st.warning("Mode: **Human-in-the-Loop** (Pauses for operator approval)")
+        st.warning("Mode: **Human-in-the-Loop** (Pauses for approval)")
+
+    # 2. Alert Webhook (Discord / Slack)
+    with st.expander("🔔 On-Call Alert Webhook (Slack/Discord)"):
+        hook_input = st.text_input("Webhook URL", value=cfg.get("webhook_url") or "", placeholder="https://discord.com/api/webhooks/...")
+        if st.button("Save Alert Webhook", use_container_width=True):
+            db.update_config({"webhook_url": hook_input.strip()})
+            st.toast("Alert webhook saved to Supabase!", icon="🔔")
 
     st.divider()
+
+    # 3. Real-World Multi-Service Monitor Registry
+    st.subheader("🌐 Monitored Services")
+    for t in targets:
+        c_name, c_del = st.columns([4, 1])
+        c_name.markdown(f"**{t['name']}**\n`{t['url']}`")
+        if not t.get("is_local_chaos"):
+            if c_del.button("🗑️", key=f"del_t_{t['id']}", help="Remove service"):
+                db.delete_target(t["id"])
+                st.rerun()
+
+    with st.expander("➕ Add Real-World URL / API"):
+        new_name = st.text_input("Service Name", placeholder="e.g., Auth API / Production Site")
+        new_url = st.text_input("Health Endpoint URL", placeholder="https://httpstat.us/503")
+        new_hook = st.text_input("Remediation Webhook (Optional)", placeholder="https://api.render.com/deploy/srv-...")
+        if st.button("Register Service in Supabase", use_container_width=True):
+            if new_name and new_url:
+                db.add_target(new_name, new_url, new_hook)
+                st.toast(f"Added {new_name}!", icon="🌐")
+                st.rerun()
+
+    st.divider()
+
+    # 4. Built-in Local Chaos Simulator
     st.subheader("💥 Chaos Engineering Simulator")
-    st.caption("Inject live production faults to test Gemini File Search RAG diagnosis:")
+    st.caption("Inject faults into local Payment Microservice:")
 
     if st.button("💾 Inject Memory Leak (500 OOM)", use_container_width=True):
-        requests.post(f"{TARGET_URL}/chaos/memory_leak")
+        requests.post(f"{LOCAL_CHAOS_BASE}/chaos/memory_leak")
         st.toast("Memory leak injected!", icon="💾")
 
     if st.button("🗄️ Exhaust DB Conn Pool (503)", use_container_width=True):
-        requests.post(f"{TARGET_URL}/chaos/db_pool")
+        requests.post(f"{LOCAL_CHAOS_BASE}/chaos/db_pool")
         st.toast("DB connection pool exhausted!", icon="🗄️")
 
     if st.button("🌐 Upstream Rate-Limit Storm (429)", use_container_width=True):
-        requests.post(f"{TARGET_URL}/chaos/rate_limit")
+        requests.post(f"{LOCAL_CHAOS_BASE}/chaos/rate_limit")
         st.toast("429 API storm triggered!", icon="🌐")
 
     if st.button("🔐 SSL Certificate Drift (502)", use_container_width=True):
-        requests.post(f"{TARGET_URL}/chaos/ssl_drift")
+        requests.post(f"{LOCAL_CHAOS_BASE}/chaos/ssl_drift")
         st.toast("SSL certificate expired!", icon="🔐")
 
     st.divider()
-    if st.button("🧹 Clear Audit History", use_container_width=True):
-        state["incidents"] = []
-        state["pending_incident"] = None
-        save_state(state)
+    if st.button("🧹 Clear Supabase Audit History", use_container_width=True):
+        db.clear_incidents()
+        db.update_config({"pending_incident": None, "status": "HEALTHY"})
         st.rerun()
 
 # --- MAIN HEADER & KPI METRICS ---
 st.title("🛡️ Project Sentinel — Autonomous SRE Command Center")
-st.caption("Powered by Google Gemini 3.5 Flash-Lite & 1 GB Enterprise SRE File Search RAG (1.23M+ Telemetry Records)")
+st.caption("Google Gemini 3.5 Flash-Lite • 1 GB SRE File Search RAG (1.23M+ Records) • Supabase PostgreSQL Persistence")
 
-incidents = state.get("incidents", [])
-avg_mttr = round(sum(i.get("mttr_seconds", 3.2) for i in incidents) / len(incidents), 2) if incidents else 0.0
-status = state.get("status", "HEALTHY")
+avg_mttr = round(sum(float(i.get("mttr_seconds", 3.0)) for i in incidents) / len(incidents), 2) if incidents else 0.0
+status = cfg.get("status", "HEALTHY")
 
 col1, col2, col3, col4 = st.columns(4)
 with col1:
-    status_display = "🟢 HEALTHY" if status == "HEALTHY" else ("🟡 AWAITING APPROVAL" if status == "AWAITING_APPROVAL" else "🔴 INCIDENT")
-    st.metric("Payment Microservice", status_display)
+    status_display = "🟢 ALL HEALTHY" if status == "HEALTHY" else ("🟡 AWAITING APPROVAL" if status == "AWAITING_APPROVAL" else "🔴 INCIDENT")
+    st.metric("Fleet Health", status_display, f"{len(targets)} Active Endpoints")
 with col2:
     st.metric("Mean Time to Recovery", f"{avg_mttr}s" if incidents else "Ready")
 with col3:
-    st.metric("Gemini RAG Knowledge Base", "1.23M Records", "25 Archives Indexed")
+    st.metric("Gemini RAG Store", "1.23M Records", "25 Cloud Archives")
 with col4:
-    st.metric("Incidents Auto-Healed", len(incidents))
+    st.metric("Supabase Audit Log", f"{len(incidents)} Resolved", "PostgreSQL Synced")
 
 st.divider()
 
 # --- HUMAN-IN-THE-LOOP APPROVAL BANNER ---
-if status == "AWAITING_APPROVAL" and state.get("pending_incident"):
-    pending = state["pending_incident"]
-    st.warning("### ✋ Human Approval Required Before Executing Production Remediation")
+if status == "AWAITING_APPROVAL" and cfg.get("pending_incident"):
+    pending = cfg["pending_incident"]
+    st.warning(f"### ✋ Human Approval Required — {pending.get('service_name', 'Service')}")
     c1, c2 = st.columns([3, 1])
     with c1:
-        st.markdown(f"**Detected Fault:** `{pending.get('error', 'Anomaly Detected')}`")
-        st.markdown(f"**AI Root Cause:** {pending.get('root_cause', 'Diagnosing...')}")
-        st.markdown(f"**Proposed Action:** `{pending.get('action', 'RECOVER_SERVICE')}` | **Confidence:** `{pending.get('confidence', 95)}%`")
-        st.caption(f"📚 Grounded Citation: `{pending.get('source', 'enterprise_sre_archive')}`")
+        st.markdown(f"**Target:** `{pending.get('target_url', '')}` | **Fault:** `{pending.get('error', '')}`")
+        st.markdown(f"**AI Root Cause:** {pending.get('root_cause', '')}")
+        st.markdown(f"**Proposed Action:** `{pending.get('action', '')}` | **Confidence:** `{pending.get('confidence', 95)}%`")
+        st.caption(f"📚 Grounded Citation: `{pending.get('source', '')}`")
     with c2:
         st.write("")
         if st.button("✅ Approve & Execute Fix", type="primary", use_container_width=True):
-            state["approved_fix"] = True
-            save_state(state)
+            db.update_config({"approved_fix": True})
             st.rerun()
     st.divider()
 
-# --- LIVE AUDIT TRAIL & POST-MORTEM GENERATOR ---
-st.subheader("📋 Autonomous Incident Audit Trail & AI Post-Mortems")
+# --- SUPABASE PERSISTENT AUDIT TRAIL & POST-MORTEMS ---
+st.subheader("📋 Supabase Incident Audit Trail & AI Post-Mortems")
 
 if not incidents:
-    st.info("✅ All systems nominal. Inject any chaos scenario from the left sidebar to watch Sentinel diagnose and heal in real time.")
+    st.info("✅ All monitored endpoints nominal. Inject a chaos fault or register a failing URL (like `https://httpstat.us/503`) in the sidebar to watch Sentinel diagnose, heal, and persist to Supabase.")
 else:
     for idx, inc in enumerate(incidents):
-        ts = inc.get("timestamp") or inc.get("time") or "Recent"
-        err = inc.get("error") or inc.get("trigger") or "Service Anomaly"
-        action = inc.get("action") or inc.get("remediation") or "AUTO_RECOVERY"
-        root_cause = inc.get("root_cause") or inc.get("diagnosis") or "Automated root cause diagnosis"
-        source = inc.get("source") or "enterprise_sre_archive"
+        ts = str(inc.get("created_at", ""))[:19].replace("T", " ")
+        svc = inc.get("service_name", "Service")
+        err = inc.get("error_summary", "Anomaly")
+        action = inc.get("recommended_action", "AUTO_RECOVERY")
+        root_cause = inc.get("root_cause", "")
+        source = inc.get("cited_source", "enterprise_sre_archive")
         confidence = inc.get("confidence", 95)
         mttr = inc.get("mttr_seconds", "N/A")
-        mode = inc.get("mode", "Autonomous")
-        post_mortem = inc.get("post_mortem", "- Automated remediation completed successfully.")
+        mode = inc.get("healing_mode", "Autonomous")
+        post_mortem = inc.get("post_mortem", "")
 
         with st.expander(
-            f"✅ [{ts}] {err}  →  Healed in {mttr}s ({mode})",
+            f"✅ [{ts}] {svc} — {err}  →  Healed in {mttr}s ({mode})",
             expanded=(idx == 0)
         ):
             m1, m2, m3 = st.columns(3)
@@ -149,8 +155,8 @@ else:
             st.markdown(post_mortem)
 
             post_mortem_md = f"""# SRE Incident Post-Mortem Report
-- **Timestamp:** {ts}
-- **Service:** payment-api (Port 8000)
+- **Timestamp (UTC):** {ts}
+- **Service:** {svc} (`{inc.get('target_url', '')}`)
 - **Triggering Fault:** {err}
 - **Mean Time to Recovery (MTTR):** {mttr}s ({mode})
 - **Remediation Executed:** `{action}`
@@ -166,11 +172,10 @@ else:
             st.download_button(
                 label="📄 Download Executive Post-Mortem (.md)",
                 data=post_mortem_md,
-                file_name=f"sentinel_postmortem_{idx+1}.md",
+                file_name=f"sentinel_postmortem_{inc.get('id', idx+1)}.md",
                 mime="text/markdown",
-                key=f"dl_{idx}_{ts}"
+                key=f"dl_{inc.get('id', idx)}"
             )
 
-# Auto-refresh every 2 seconds for live telemetry
-time.sleep(2)
+time.sleep(2.5)
 st.rerun()

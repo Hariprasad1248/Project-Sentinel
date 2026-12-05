@@ -5,3 +5,4 @@ psutil
 google-genai
 streamlit
 pydantic
+supabase
